@@ -3,8 +3,9 @@ import os
 import random
 from datetime import datetime
 from functools import wraps
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, Response, jsonify, render_template, request, session
 from database import get_db, get_stats, init_db
+from services import PC_PARTS, apply_promo, evaluate_custom_build, generate_repairs_csv
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
@@ -47,6 +48,17 @@ def api_services():
         with open(services_path, "r", encoding="utf-8") as f:
             return jsonify(json.load(f))
     return jsonify(DEFAULT_SERVICES)
+
+
+@app.route("/api/configurator/parts", methods=["GET"])
+def api_configurator_parts():
+    return jsonify(PC_PARTS)
+
+
+@app.route("/api/configurator/evaluate", methods=["POST"])
+def api_configurator_evaluate():
+    data = request.get_json(force=True)
+    return jsonify(evaluate_custom_build(data))
 
 
 @app.route("/api/pcs", methods=["GET"])
@@ -131,21 +143,30 @@ def delete_pc(pc_id):
 def create_order():
     data = request.get_json(force=True)
     pc_id = data.get("pc_id")
+    custom_title = data.get("custom_title", "").strip()
     customer_name = data.get("customer_name", "").strip()
     contact = data.get("contact", "").strip()
     note = data.get("note", "").strip()
+    promo_code = data.get("promo_code", "").strip()
 
-    if not pc_id or not customer_name or not contact:
+    if not customer_name or not contact or (not pc_id and not custom_title):
         return jsonify({"error": "Aizpildi vārdu un kontaktinformāciju"}), 400
 
     conn = get_db()
+    base_price = float(data.get("base_price", 0))
+    if pc_id:
+        pc_row = conn.execute("SELECT price FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+        if pc_row:
+            base_price = float(pc_row["price"])
+
+    promo = apply_promo(base_price, promo_code)
     conn.execute(
-        "INSERT INTO orders (pc_id, customer_name, contact, note, status, created_at) VALUES (?, ?, ?, ?, 'Jauns', ?)",
-        (pc_id, customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        "INSERT INTO orders (pc_id, custom_title, promo_code, final_price, customer_name, contact, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)",
+        (pc_id or None, custom_title, promo["code"], promo["final_price"], customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "final_price": promo["final_price"], "discount_applied": promo["valid"]})
 
 
 @app.route("/api/orders", methods=["GET"])
@@ -153,7 +174,9 @@ def create_order():
 def list_orders():
     conn = get_db()
     rows = conn.execute("""
-        SELECT o.*, p.name AS pc_name, p.price AS pc_price
+        SELECT o.*,
+               COALESCE(p.name, o.custom_title, 'Individuāla komplektācija') AS pc_name,
+               CASE WHEN o.final_price > 0 THEN o.final_price ELSE COALESCE(p.price, 0) END AS pc_price
         FROM orders o
         LEFT JOIN pcs p ON o.pc_id = p.id
         ORDER BY o.id DESC
@@ -174,7 +197,7 @@ def update_order_status(order_id):
         return jsonify({"error": "Pasūtījums nav atrasts"}), 404
 
     conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
-    if status == "Apstiprināts":
+    if status == "Apstiprināts" and order["pc_id"]:
         conn.execute("UPDATE pcs SET status = 'sold' WHERE id = ?", (order["pc_id"],))
     conn.commit()
     conn.close()
@@ -246,6 +269,20 @@ def update_repair(repair_id):
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
+
+
+@app.route("/api/export/repairs.csv", methods=["GET"])
+@vault_required
+def export_repairs_csv():
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
+    conn.close()
+    csv_bytes = generate_repairs_csv(rows)
+    return Response(
+        csv_bytes,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
+    )
 
 
 @app.route("/api/reviews", methods=["GET"])
