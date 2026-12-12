@@ -31,7 +31,10 @@ def init_db():
     cur.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pc_id INTEGER NOT NULL,
+            pc_id INTEGER,
+            custom_title TEXT DEFAULT '',
+            promo_code TEXT DEFAULT '',
+            final_price REAL DEFAULT 0,
             customer_name TEXT NOT NULL,
             contact TEXT NOT NULL,
             note TEXT,
@@ -79,10 +82,12 @@ def init_db():
         )
     """)
 
-    # Droša esošās datubāzes migrācija, ja tabulas jau pastāv no iepriekšējās versijas
     migrations = [
         "ALTER TABLE pcs ADD COLUMN warranty TEXT NOT NULL DEFAULT '12 mēnešu garantija'",
         "ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'Jauns'",
+        "ALTER TABLE orders ADD COLUMN custom_title TEXT DEFAULT ''",
+        "ALTER TABLE orders ADD COLUMN promo_code TEXT DEFAULT ''",
+        "ALTER TABLE orders ADD COLUMN final_price REAL DEFAULT 0",
         "ALTER TABLE repairs ADD COLUMN tech_note TEXT DEFAULT ''"
     ]
     for sql in migrations:
