@@ -1,6 +1,10 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
+let allPCsCache = [];
+let compareIds = [];
+let latestBuild = null;
+
 function showToast(message, type = "info") {
     const container = $("#toast-container");
     const el = document.createElement("div");
@@ -40,13 +44,14 @@ async function loadStats() {
     $("#stat-rating").textContent = `${Number(stats.avg_rating).toFixed(1)} `;
 }
 
-// Datoru veikals
+// Datoru veikals + Salīdzināšana
 async function loadPCs() {
     const q = encodeURIComponent($("#pc-search").value);
     const cat = encodeURIComponent($("#pc-category").value);
     const sort = encodeURIComponent($("#pc-sort").value);
     const res = await fetch(`/api/pcs?q=${q}&category=${cat}&sort=${sort}`);
     const pcs = await res.json();
+    allPCsCache = pcs;
 
     const grid = $("#pc-grid");
     if (!pcs.length) {
@@ -56,6 +61,7 @@ async function loadPCs() {
 
     grid.innerHTML = pcs.map((pc) => {
         const specTags = pc.specs.split("|").map((s) => `<span class="spec-chip">${s.trim()}</span>`).join("");
+        const isCompared = compareIds.includes(pc.id);
         return `
         <article class="card pc-card ${pc.status === "sold" ? "sold-card" : ""}">
             <div>
@@ -68,22 +74,93 @@ async function loadPCs() {
                 <p class="muted small">${pc.condition}</p>
                 <p class="warranty-tag">&#10003; ${pc.warranty || "12 mēnešu garantija"}</p>
             </div>
-            <div class="pc-footer">
+            <div class="pc-footer pc-top">
                 ${pc.status === "available"
                     ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Pirkt / Rezervēt</button>`
                     : `<span class="sold-label">PĀRDOTS</span>`}
+                <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">
+                    ${isCompared ? " Salīdzināšanā" : "+ Salīdzināt"}
+                </button>
             </div>
         </article>`;
     }).join("");
 }
 
+function toggleCompare(id) {
+    if (compareIds.includes(id)) {
+        compareIds = compareIds.filter((x) => x !== id);
+    } else {
+        if (compareIds.length >= 3) {
+            showToast("Vienlaicīgi var salīdzināt līdz 3 datoriem.", "error");
+            return;
+        }
+        compareIds.push(id);
+    }
+    renderCompareBar();
+    loadPCs();
+}
+
+function renderCompareBar() {
+    const bar = $("#compare-bar");
+    if (!compareIds.length) {
+        bar.classList.add("hidden");
+        return;
+    }
+    const names = compareIds
+        .map((id) => allPCsCache.find((p) => p.id === id)?.name)
+        .filter(Boolean)
+        .join(" vs ");
+    bar.classList.remove("hidden");
+    bar.innerHTML = `
+        <span>Salīdzināšanai izvēlēti (${compareIds.length}/3): <strong>${names}</strong></span>
+        <div class="inline-form">
+            <button type="button" class="btn-outline-sm" onclick="openCompareModal()">Atvērt tabulu</button>
+            <button type="button" class="btn-danger-sm" onclick="clearCompare()">Notīrīt</button>
+        </div>`;
+}
+
+function clearCompare() {
+    compareIds = [];
+    renderCompareBar();
+    loadPCs();
+}
+
+function openCompareModal() {
+    const selected = compareIds.map((id) => allPCsCache.find((p) => p.id === id)).filter(Boolean);
+    if (selected.length < 2) {
+        showToast("Izvēlies vismaz 2 datorus salīdzināšanai.", "error");
+        return;
+    }
+    $("#compare-table-wrap").innerHTML = `
+        <table class="cmp-table">
+            <thead>
+                <tr>
+                    <th>Parametrs</th>
+                    ${selected.map((p) => `<th>${p.name}</th>`).join("")}
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>Kategorija</td>${selected.map((p) => `<td><span class="badge">${p.category}</span></td>`).join("")}</tr>
+                <tr><td>Cena</td>${selected.map((p) => `<td><strong class="price-tag">${p.price} &euro;</strong></td>`).join("")}</tr>
+                <tr><td>Komponentes</td>${selected.map((p) => `<td>${p.specs}</td>`).join("")}</tr>
+                <tr><td>Stāvoklis</td>${selected.map((p) => `<td>${p.condition}</td>`).join("")}</tr>
+                <tr><td>Garantija</td>${selected.map((p) => `<td>${p.warranty}</td>`).join("")}</tr>
+            </tbody>
+        </table>`;
+    $("#compare-modal").classList.remove("hidden");
+}
+
+$("#compare-close").addEventListener("click", () => $("#compare-modal").classList.add("hidden"));
 $("#pc-search").addEventListener("input", loadPCs);
 $("#pc-category").addEventListener("change", loadPCs);
 $("#pc-sort").addEventListener("change", loadPCs);
 
-function openReserve(id, name, price) {
-    $("#reserve-pc-id").value = id;
-    $("#reserve-pc-title").textContent = `Rezervēt: ${name} (${price} €)`;
+function openReserve(id, name, price, customTitle = "", promoCode = "") {
+    $("#reserve-pc-id").value = id || "";
+    $("#reserve-custom-title").value = customTitle;
+    $("#reserve-base-price").value = price;
+    $("#ord-promo").value = promoCode;
+    $("#reserve-pc-title").textContent = `Rezervēt: ${customTitle || name} (${price} €)`;
     $("#reserve-modal").classList.remove("hidden");
 }
 
@@ -91,9 +168,12 @@ $("#reserve-cancel").addEventListener("click", () => $("#reserve-modal").classLi
 
 $("#reserve-submit").addEventListener("click", async () => {
     const payload = {
-        pc_id: $("#reserve-pc-id").value,
+        pc_id: $("#reserve-pc-id").value || null,
+        custom_title: $("#reserve-custom-title").value,
+        base_price: $("#reserve-base-price").value,
         customer_name: $("#ord-name").value,
         contact: $("#ord-contact").value,
+        promo_code: $("#ord-promo").value,
         note: $("#ord-note").value
     };
     const res = await fetch("/api/orders", {
@@ -107,10 +187,77 @@ $("#reserve-submit").addEventListener("click", async () => {
         $("#ord-name").value = "";
         $("#ord-contact").value = "";
         $("#ord-note").value = "";
-        showToast("Rezervācija nosūtīta! Meistars ar tevi sazināsies.", "success");
+        const msg = data.discount_applied
+            ? `Rezervācija pieņemta ar atlaidi! Gala cena: ${data.final_price} €`
+            : "Rezervācija nosūtīta! Meistars ar tevi sazināsies.";
+        showToast(msg, "success");
     } else {
         showToast(data.error || "Kļūda saglabājot pasūtījumu", "error");
     }
+});
+
+// Interaktīvais PC konfigurators
+async function initConfigurator() {
+    const res = await fetch("/api/configurator/parts");
+    const parts = await res.json();
+
+    const fillSelect = (sel, items) => {
+        $(sel).innerHTML = items.map((i) => `<option value="${i.id}">${i.name} (+${i.price} €)</option>`).join("");
+    };
+    fillSelect("#cfg-cpu", parts.cpu);
+    fillSelect("#cfg-gpu", parts.gpu);
+    fillSelect("#cfg-ram", parts.ram);
+    fillSelect("#cfg-storage", parts.storage);
+    fillSelect("#cfg-psu", parts.psu_case);
+
+    ["#cfg-cpu", "#cfg-gpu", "#cfg-ram", "#cfg-storage", "#cfg-psu", "#cfg-promo"].forEach((sel) => {
+        $(sel).addEventListener("change", evaluateConfigurator);
+        $(sel).addEventListener("input", evaluateConfigurator);
+    });
+
+    evaluateConfigurator();
+}
+
+async function evaluateConfigurator() {
+    const payload = {
+        cpu: $("#cfg-cpu").value,
+        gpu: $("#cfg-gpu").value,
+        ram: $("#cfg-ram").value,
+        storage: $("#cfg-storage").value,
+        psu_case: $("#cfg-psu").value,
+        promo_code: $("#cfg-promo").value
+    };
+    const res = await fetch("/api/configurator/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    latestBuild = data;
+
+    $("#cfg-tier").textContent = data.tier;
+    $("#cfg-watts").textContent = `~${data.watts} W / ${data.psu_watts} W`;
+    $("#cfg-score-label").textContent = `${data.score} / 100`;
+    $("#cfg-score-bar").style.width = `${data.score}%`;
+    $("#cfg-summary").textContent = data.summary;
+    $("#cfg-final-price").textContent = `${data.final_price.toFixed(0)} €`;
+
+    const badge = $("#cfg-discount-badge");
+    if (data.promo_valid) {
+        badge.textContent = `Atlaide -${data.discount.toFixed(0)} €`;
+        badge.classList.remove("hidden");
+    } else {
+        badge.classList.add("hidden");
+    }
+
+    $("#cfg-warnings").innerHTML = data.warnings.length
+        ? data.warnings.map((w) => `<div class="sold-label">&#9888; ${w}</div>`).join("")
+        : `<span class="warranty-tag">&#10003; Visas komponentes ir pilnībā saderīgas.</span>`;
+}
+
+$("#cfg-order-btn").addEventListener("click", () => {
+    if (!latestBuild) return;
+    openReserve(null, "", latestBuild.subtotal, `Individuāls PC: ${latestBuild.summary}`, $("#cfg-promo").value);
 });
 
 // Pakalpojumi & Kalkulators
@@ -150,7 +297,7 @@ function recalc() {
     $("#calc-time").textContent = `${mins} min`;
 }
 
-// Remonta pieteikums & Statusa pārbaude
+// Remonta pieteikums & Statusa pārbaude ar progresa joslu
 $("#repair-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
@@ -188,9 +335,15 @@ $("#track-btn").addEventListener("click", async () => {
     if (data.error) {
         $("#track-result").innerHTML = `<span class="sold-label">${data.error}</span>`;
     } else {
+        const step = data.status === "Gatavs" ? 3 : (data.status === "Procesā" ? 2 : 1);
         $("#track-result").innerHTML = `
             <div class="track-card">
                 <div><strong>${data.code}</strong> &mdash; ${data.device} (${data.service_type})</div>
+                <div class="step-bar">
+                    <span class="step ${step >= 1 ? "done" : ""}">1. Pieņemts</span>
+                    <span class="step ${step >= 2 ? "done" : ""}">2. Diagnostika / Darbs</span>
+                    <span class="step ${step >= 3 ? "done" : ""}">3. Gatavs</span>
+                </div>
                 <div>Statuss: <span class="badge">${data.status}</span> &bull; Aprēķinātā cena: <strong>${data.price} &euro;</strong></div>
                 <div class="muted small">Meistara atzīme: ${data.tech_note || "Nav piezīmju"}</div>
             </div>`;
@@ -411,10 +564,10 @@ async function loadAdminOrders() {
         ? orders.map((o) => `
             <div class="vault-item">
                 <div class="pc-top">
-                    <strong>${o.pc_name || "Dators"} (${o.pc_price || 0} &euro;)</strong>
+                    <strong>${o.pc_name} (${o.pc_price} &euro;)</strong>
                     <span class="badge">${o.status || "Jauns"}</span>
                 </div>
-                <div class="small">${o.customer_name} (${o.contact})</div>
+                <div class="small">${o.customer_name} (${o.contact}) ${o.promo_code ? `&bull; Kods: <strong>${o.promo_code}</strong>` : ""}</div>
                 <div class="muted small">${o.note || "Bez piezīmes"} &bull; ${o.created_at}</div>
                 <div class="inline-form" style="margin-top: 0.5rem;">
                     <button class="btn-outline-sm" onclick="setOrderStatus(${o.id}, 'Apstiprināts')">Apstiprināt pārdošanu</button>
@@ -478,8 +631,8 @@ async function saveRepair(id) {
     showToast("Remonta statuss un piezīme saglabāta!", "success");
 }
 
-// Sākotnējā datu ielāde
 loadStats();
 loadPCs();
+initConfigurator();
 loadServices();
 loadReviews();

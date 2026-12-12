@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Datoru Bunkurs — Datoru veikals, serviss un attālinātā palīdzība</title>
+    <title>Datoru Bunkurs — Datoru veikals, konfigurators un serviss</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -12,11 +12,12 @@
             <span class="pulse-dot"></span>
             <div>
                 <h1>DATORU <span>BUNKURS</span></h1>
-                <p class="brand-sub">Datoru tirdzniecība &bull; Serviss &bull; Attālinātā palīdzība</p>
+                <p class="brand-sub">Datoru tirdzniecība &bull; Konfigurators &bull; Serviss</p>
             </div>
         </div>
         <nav class="nav-tabs">
             <button class="nav-btn active" data-tab="store">Datoru veikals</button>
+            <button class="nav-btn" data-tab="builder">PC Konfigurators</button>
             <button class="nav-btn" data-tab="repair">Remonts &amp; Attālināti</button>
             <button class="nav-btn" data-tab="calc">Izmaksu kalkulators</button>
             <button class="nav-btn" data-tab="reviews">Klientu atsauksmes</button>
@@ -27,9 +28,9 @@
     <section class="hero-strip">
         <div class="hero-inner">
             <div class="hero-copy">
-                <span class="status-pill">Darbnīca aktīva &bull; Attālinātais atbalsts 15 min laikā</span>
-                <h2>Pārbaudīta datortehnika ar garantiju un ātrs serviss bez liekas gaidīšanas</h2>
-                <p class="muted">Katrs dators pirms pārdošanas iziet stresa testus, termopastas maiņu un pilnu diagnostiku.</p>
+                <span class="status-pill">Darbnīca aktīva &bull; Atlaižu kods jauniem pasūtījumiem: BUNKURS10</span>
+                <h2>Pārbaudīta datortehnika ar garantiju, individuāla komplektēšana un ātrs serviss</h2>
+                <p class="muted">Katrs dators pirms nodošanas iziet stresa testus, termopastas maiņu un pilnu aparatūras diagnostiku.</p>
             </div>
             <div class="hero-stats">
                 <div class="stat-box">
@@ -54,7 +55,7 @@
             <div class="section-head">
                 <div>
                     <h2>Pārbaudīti datori un komplektācijas</h2>
-                    <p class="muted">Izvēlies gatavu darba vai spēļu datoru ar reālu darbnīcas garantiju.</p>
+                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai rezervē ar atlaižu kodu.</p>
                 </div>
                 <div class="filters">
                     <input type="text" id="pc-search" placeholder="Meklēt CPU, GPU, RAM (piem., RTX, Ryzen)...">
@@ -71,10 +72,77 @@
                     </select>
                 </div>
             </div>
+            <div id="compare-bar" class="compare-bar hidden"></div>
             <div id="pc-grid" class="grid"></div>
         </section>
 
-        <!-- 2. REMONTS & ATTĀLINĀTĀ PALĪDZĪBA -->
+        <!-- 2. INTERAKTĪVAIS PC KONFIGURATORS -->
+        <section id="tab-builder" class="tab-section hidden">
+            <div class="two-col">
+                <div class="card">
+                    <h2>Saliec savu individuālo datoru</h2>
+                    <p class="muted small">Sistēma automātiski aprēķina jaudas patēriņu (W), saderību un darbnīcas salikšanas cenu (35 &euro; iekļauti).</p>
+
+                    <label>Procesors (CPU)</label>
+                    <select id="cfg-cpu"></select>
+
+                    <label>Videokarte (GPU)</label>
+                    <select id="cfg-gpu"></select>
+
+                    <label>Operatīvā atmiņa (RAM)</label>
+                    <select id="cfg-ram"></select>
+
+                    <label>Datu nesējs (SSD / HDD)</label>
+                    <select id="cfg-storage"></select>
+
+                    <label>Barošanas bloks (PSU) un korpuss</label>
+                    <select id="cfg-psu"></select>
+
+                    <label>Atlaižu kods (piem., BUNKURS10 vai SKOLA15)</label>
+                    <input type="text" id="cfg-promo" placeholder="Ievadi atlaižu kodu...">
+                </div>
+
+                <div>
+                    <div class="card">
+                        <h3>Komplektācijas novērtējums</h3>
+                        <div class="builder-metrics">
+                            <div class="metric-pill">
+                                <span class="muted small">Veiktspējas klase</span>
+                                <strong id="cfg-tier">—</strong>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="muted small">Enerģijas patēriņš</span>
+                                <strong id="cfg-watts">0 W</strong>
+                            </div>
+                        </div>
+
+                        <div class="meter-wrap">
+                            <div class="pc-top small">
+                                <span>Veiktspējas indekss</span>
+                                <strong id="cfg-score-label">0 / 100</strong>
+                            </div>
+                            <div class="progress-track">
+                                <div id="cfg-score-bar" class="progress-fill" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <div id="cfg-warnings" class="notice"></div>
+                        <div id="cfg-summary" class="specs"></div>
+
+                        <div class="calc-summary">
+                            <div>
+                                <div class="muted small">Kopējā summa (ar salikšanu un 24 mēn. garantiju):</div>
+                                <strong id="cfg-final-price" style="font-size: 1.4rem; color: #10b981;">0 &euro;</strong>
+                                <span id="cfg-discount-badge" class="badge hidden"></span>
+                            </div>
+                            <button id="cfg-order-btn" type="button">Pasūtīt komplektāciju</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. REMONTS & ATTĀLINĀTĀ PALĪDZĪBA -->
         <section id="tab-repair" class="tab-section hidden">
             <div class="two-col">
                 <div class="card">
@@ -107,7 +175,7 @@
                 <div>
                     <div class="card">
                         <h3>Pārbaudīt remonta statusu</h3>
-                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu meistara atzīmes.</p>
+                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu progresu.</p>
                         <div class="inline-form">
                             <input type="text" id="track-code" placeholder="Ievadi kodu (piem., DB-1001)">
                             <button id="track-btn" type="button">Pārbaudīt</button>
@@ -123,7 +191,7 @@
             </div>
         </section>
 
-        <!-- 3. IZMAKSU KALKULATORS -->
+        <!-- 4. IZMAKSU KALKULATORS -->
         <section id="tab-calc" class="tab-section hidden">
             <div class="card">
                 <h2>Ātrais remonta un apkopes izmaksu kalkulators</h2>
@@ -136,7 +204,7 @@
             </div>
         </section>
 
-        <!-- 4. KLIENTU ATSAUKSMES -->
+        <!-- 5. KLIENTU ATSAUKSMES -->
         <section id="tab-reviews" class="tab-section hidden">
             <div class="two-col">
                 <div>
@@ -177,7 +245,7 @@
             </div>
         </section>
 
-        <!-- 5. MEISTARA SEIFS -->
+        <!-- 6. MEISTARA SEIFS -->
         <section id="tab-vault" class="tab-section hidden">
             <div id="vault-locked" class="card lock-box">
                 <h2>Meistara Seifs &mdash; Slēgtā darba zona</h2>
@@ -193,9 +261,12 @@
                 <div class="vault-topbar">
                     <div>
                         <h2>Meistara vadības centrs &amp; Slepenie risinājumi</h2>
-                        <p class="muted small">Pilna veikala, pasūtījumu, remontu un diagnostikas komandu pārvaldība.</p>
+                        <p class="muted small">Pilna veikala, pasūtījumu, remontu atskaišu un diagnostikas komandu pārvaldība.</p>
                     </div>
-                    <button id="vault-lock-btn" class="btn-outline" type="button">Aizslēgt seifu</button>
+                    <div class="inline-form">
+                        <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
+                        <button id="vault-lock-btn" class="btn-outline" type="button">Aizslēgt seifu</button>
+                    </div>
                 </div>
 
                 <div class="kpi-row">
@@ -280,16 +351,31 @@
             <h3 id="reserve-pc-title">Rezervēt datoru</h3>
             <p class="muted small">Atstāj kontaktus — meistars sazināsies 15 minūšu laikā, lai apstiprinātu pieejamību.</p>
             <input type="hidden" id="reserve-pc-id">
+            <input type="hidden" id="reserve-custom-title">
+            <input type="hidden" id="reserve-base-price">
             <label>Tavs vārds *</label>
             <input type="text" id="ord-name" placeholder="Tavs vārds">
             <label>Telefons vai e-pasts *</label>
             <input type="text" id="ord-contact" placeholder="Telefons vai e-pasts">
+            <label>Atlaižu kods (neobligāti)</label>
+            <input type="text" id="ord-promo" placeholder="Piem., BUNKURS10">
             <label>Piezīme</label>
             <textarea id="ord-note" rows="2" placeholder="Piem., vēlos apskatīt klātienē vai pasūtīt ar piegādi"></textarea>
             <div class="modal-actions">
                 <button id="reserve-submit" type="button">Apstiprināt rezervāciju</button>
                 <button id="reserve-cancel" class="btn-outline" type="button">Atcelt</button>
             </div>
+        </div>
+    </div>
+
+    <!-- SALĪDZINĀŠANAS MODĀLAIS LOGS -->
+    <div id="compare-modal" class="modal hidden">
+        <div class="modal-box" style="max-width: 780px;">
+            <div class="pc-top">
+                <h3>Datoru komplektāciju salīdzinājums</h3>
+                <button id="compare-close" class="btn-outline-sm" type="button">Aizvērt</button>
+            </div>
+            <div id="compare-table-wrap" style="overflow-x: auto; margin-top: 1rem;"></div>
         </div>
     </div>
 
