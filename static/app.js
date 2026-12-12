@@ -1,129 +1,164 @@
-let servicesData = [];
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
 
-function escapeHtml(str) {
-    return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+function showToast(message, type = "info") {
+    const container = $("#toast-container");
+    const el = document.createElement("div");
+    el.className = `toast toast-${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+        el.classList.add("toast-hide");
+        setTimeout(() => el.remove(), 300);
+    }, 3400);
 }
 
-function showSection(name) {
-    document.querySelectorAll(".page-section").forEach(s => s.classList.add("hidden"));
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.section === name));
-    document.getElementById(`sec-${name}`).classList.remove("hidden");
-    if (name === "vault") checkVaultSession();
+function copyText(text, label = "Teksts") {
+    navigator.clipboard.writeText(text).then(() => {
+        showToast(`${label} nokopēts starpliktuvē!`, "success");
+    });
 }
 
+// Cilņu pārslēgšana
+$$(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        $$(".nav-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
+        $(`#tab-${target}`).classList.remove("hidden");
+        if (target === "vault") checkVault();
+        if (target === "reviews") loadReviews();
+    });
+});
+
+async function loadStats() {
+    const res = await fetch("/api/stats");
+    const stats = await res.json();
+    $("#stat-pcs").textContent = stats.available_pcs;
+    $("#stat-repairs").textContent = `${stats.completed_repairs}+`;
+    $("#stat-rating").textContent = `${Number(stats.avg_rating).toFixed(1)} `;
+}
+
+// Datoru veikals
 async function loadPCs() {
-    const q = encodeURIComponent(document.getElementById("pc-search").value.trim());
-    const cat = encodeURIComponent(document.getElementById("pc-category").value);
-    const res = await fetch(`/api/pcs?q=${q}&category=${cat}`);
+    const q = encodeURIComponent($("#pc-search").value);
+    const cat = encodeURIComponent($("#pc-category").value);
+    const sort = encodeURIComponent($("#pc-sort").value);
+    const res = await fetch(`/api/pcs?q=${q}&category=${cat}&sort=${sort}`);
     const pcs = await res.json();
 
-    const grid = document.getElementById("pc-grid");
+    const grid = $("#pc-grid");
     if (!pcs.length) {
-        grid.innerHTML = `<p class="muted">Nav atrastu datoru pēc šī filtra.</p>`;
+        grid.innerHTML = `<p class="muted">Pēc izvēlētajiem kritērijiem datori netika atrasti.</p>`;
         return;
     }
 
-    grid.innerHTML = pcs.map(pc => {
-        const isSold = pc.status === "sold";
+    grid.innerHTML = pcs.map((pc) => {
+        const specTags = pc.specs.split("|").map((s) => `<span class="spec-chip">${s.trim()}</span>`).join("");
         return `
-            <div class="card pc-card ${isSold ? "sold-card" : ""}">
+        <article class="card pc-card ${pc.status === "sold" ? "sold-card" : ""}">
+            <div>
                 <div class="pc-top">
-                    <span class="badge">${escapeHtml(pc.category)}</span>
-                    <span class="price">${pc.price.toFixed(0)} €</span>
+                    <span class="badge">${pc.category}</span>
+                    <span class="price">${Number(pc.price).toFixed(0)} &euro;</span>
                 </div>
-                <h3>${escapeHtml(pc.title)}</h3>
-                <p class="specs">${escapeHtml(pc.specs)}</p>
-                <p class="muted small">${escapeHtml(pc.condition)}</p>
-                <div class="pc-footer">
-                    ${isSold
-                        ? `<span class="sold-label">PĀRDOTS</span>`
-                        : `<button onclick="openBuyModal(${pc.id}, '${escapeHtml(pc.title)}')">Pirkt / Rezervēt</button>`
-                    }
-                </div>
+                <h3>${pc.name}</h3>
+                <div class="spec-chips">${specTags}</div>
+                <p class="muted small">${pc.condition}</p>
+                <p class="warranty-tag">&#10003; ${pc.warranty || "12 mēnešu garantija"}</p>
             </div>
-        `;
+            <div class="pc-footer">
+                ${pc.status === "available"
+                    ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Pirkt / Rezervēt</button>`
+                    : `<span class="sold-label">PĀRDOTS</span>`}
+            </div>
+        </article>`;
     }).join("");
 }
 
-function openBuyModal(id, title) {
-    document.getElementById("modal-pc-id").value = id;
-    document.getElementById("modal-pc-title").textContent = `Rezervēt: ${title}`;
-    document.getElementById("buy-modal").classList.remove("hidden");
+$("#pc-search").addEventListener("input", loadPCs);
+$("#pc-category").addEventListener("change", loadPCs);
+$("#pc-sort").addEventListener("change", loadPCs);
+
+function openReserve(id, name, price) {
+    $("#reserve-pc-id").value = id;
+    $("#reserve-pc-title").textContent = `Rezervēt: ${name} (${price} €)`;
+    $("#reserve-modal").classList.remove("hidden");
 }
 
-function closeBuyModal() {
-    document.getElementById("buy-modal").classList.add("hidden");
-}
+$("#reserve-cancel").addEventListener("click", () => $("#reserve-modal").classList.add("hidden"));
 
-async function confirmOrder() {
-    const pc_id = document.getElementById("modal-pc-id").value;
-    const buyer_name = document.getElementById("buyer-name").value.trim();
-    const buyer_contact = document.getElementById("buyer-contact").value.trim();
-    const note = document.getElementById("buyer-note").value.trim();
-
+$("#reserve-submit").addEventListener("click", async () => {
+    const payload = {
+        pc_id: $("#reserve-pc-id").value,
+        customer_name: $("#ord-name").value,
+        contact: $("#ord-contact").value,
+        note: $("#ord-note").value
+    };
     const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pc_id, buyer_name, buyer_contact, note })
+        body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok) {
-        alert(data.error || "Kļūda!");
-        return;
+    if (data.ok) {
+        $("#reserve-modal").classList.add("hidden");
+        $("#ord-name").value = "";
+        $("#ord-contact").value = "";
+        $("#ord-note").value = "";
+        showToast("Rezervācija nosūtīta! Meistars ar tevi sazināsies.", "success");
+    } else {
+        showToast(data.error || "Kļūda saglabājot pasūtījumu", "error");
     }
-    alert("Rezervācija nosūtīta! Meistars ar tevi sazināsies.");
-    document.getElementById("buyer-name").value = "";
-    document.getElementById("buyer-contact").value = "";
-    document.getElementById("buyer-note").value = "";
-    closeBuyModal();
-}
+});
 
+// Pakalpojumi & Kalkulators
 async function loadServices() {
     const res = await fetch("/api/services");
-    servicesData = await res.json();
+    const services = await res.json();
 
-    document.getElementById("services-list").innerHTML = servicesData.map(s => `
+    $("#services-list").innerHTML = services.map((s) => `
         <div class="service-row">
             <div>
-                <strong>${escapeHtml(s.name)}</strong>
-                <div class="muted small">${escapeHtml(s.mode)}  ~${s.minutes} min</div>
+                <strong>${s.name}</strong>
+                <div class="muted small">${s.mode} &bull; ~${s.minutes} min</div>
             </div>
-            <span class="price-tag">${s.price.toFixed(0)} €</span>
+            <span class="price-tag">${s.price} &euro;</span>
         </div>
     `).join("");
 
-    document.getElementById("calc-options").innerHTML = servicesData.map((s, idx) => `
+    $("#calc-list").innerHTML = services.map((s, idx) => `
         <label class="calc-item">
-            <input type="checkbox" data-idx="${idx}" onchange="recalcEstimate()">
-            <span>${escapeHtml(s.name)} (${escapeHtml(s.mode)})</span>
-            <strong>${s.price.toFixed(0)} €</strong>
+            <input type="checkbox" data-price="${s.price}" data-min="${s.minutes}" id="srv-${idx}">
+            <span>${s.name} <small class="muted">(${s.mode})</small></span>
+            <strong>${s.price} &euro; / ${s.minutes} min</strong>
         </label>
     `).join("");
+
+    $$("#calc-list input").forEach((cb) => cb.addEventListener("change", recalc));
 }
 
-function recalcEstimate() {
+function recalc() {
     let total = 0;
     let mins = 0;
-    document.querySelectorAll("#calc-options input:checked").forEach(cb => {
-        const item = servicesData[parseInt(cb.dataset.idx, 10)];
-        total += item.price;
-        mins += item.minutes;
+    $$("#calc-list input:checked").forEach((cb) => {
+        total += Number(cb.dataset.price);
+        mins += Number(cb.dataset.min);
     });
-    document.getElementById("calc-total").textContent = `${total.toFixed(2)} €`;
-    document.getElementById("calc-time").textContent = `${mins} min`;
+    $("#calc-total").textContent = `${total.toFixed(2)} €`;
+    $("#calc-time").textContent = `${mins} min`;
 }
 
-async function submitRepair() {
+// Remonta pieteikums & Statusa pārbaude
+$("#repair-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
     const payload = {
-        client_name: document.getElementById("rep-name").value.trim(),
-        contact: document.getElementById("rep-contact").value.trim(),
-        device: document.getElementById("rep-device").value.trim(),
-        service_type: document.getElementById("rep-type").value,
-        problem: document.getElementById("rep-problem").value.trim()
+        customer_name: $("#rep-name").value,
+        contact: $("#rep-contact").value,
+        device: $("#rep-device").value,
+        service_type: $("#rep-type").value,
+        problem: $("#rep-problem").value
     };
     const res = await fetch("/api/repairs", {
         method: "POST",
@@ -131,204 +166,320 @@ async function submitRepair() {
         body: JSON.stringify(payload)
     });
     const data = await res.json();
-    const out = document.getElementById("rep-result");
-    if (!res.ok) {
-        out.textContent = data.error;
-        return;
+    if (data.ok) {
+        $("#repair-result").innerHTML = `
+            <div class="track-card">
+                Pieteikums pieņemts! Tavs izsekošanas kods: <strong>${data.code}</strong>
+                <button type="button" class="btn-outline-sm" onclick="copyText('${data.code}', 'Kods ${data.code}')">Kopēt kodu</button>
+            </div>`;
+        $("#track-code").value = data.code;
+        e.target.reset();
+        showToast(`Remonta pieteikums ${data.code} izveidots!`, "success");
+    } else {
+        $("#repair-result").textContent = data.error;
     }
-    out.innerHTML = `Pieteikums reģistrēts! Tavs izsekošanas kods: <strong>${escapeHtml(data.ticket_code)}</strong>`;
-    document.getElementById("rep-problem").value = "";
-}
+});
 
-async function trackRepair() {
-    const code = document.getElementById("track-code").value.trim();
-    const out = document.getElementById("track-result");
+$("#track-btn").addEventListener("click", async () => {
+    const code = $("#track-code").value.trim();
     if (!code) return;
     const res = await fetch(`/api/repairs/track/${encodeURIComponent(code)}`);
     const data = await res.json();
-    if (!res.ok) {
-        out.textContent = data.error;
-        return;
+    if (data.error) {
+        $("#track-result").innerHTML = `<span class="sold-label">${data.error}</span>`;
+    } else {
+        $("#track-result").innerHTML = `
+            <div class="track-card">
+                <div><strong>${data.code}</strong> &mdash; ${data.device} (${data.service_type})</div>
+                <div>Statuss: <span class="badge">${data.status}</span> &bull; Aprēķinātā cena: <strong>${data.price} &euro;</strong></div>
+                <div class="muted small">Meistara atzīme: ${data.tech_note || "Nav piezīmju"}</div>
+            </div>`;
     }
-    out.innerHTML = `
-        <strong>${escapeHtml(data.ticket_code)}</strong> (${escapeHtml(data.device)})<br>
-        Režīms: ${escapeHtml(data.service_type)} | Statuss: <strong>${escapeHtml(data.status)}</strong> | Tāme: <strong>${data.estimated_price} €</strong>
-    `;
+});
+
+// Klientu atsauksmes
+async function loadReviews() {
+    const res = await fetch("/api/reviews");
+    const reviews = await res.json();
+    $("#reviews-grid").innerHTML = reviews.map((r) => `
+        <article class="card review-card">
+            <div class="pc-top">
+                <strong>${r.author}</strong>
+                <span class="stars">${"".repeat(r.rating)}${"".repeat(5 - r.rating)}</span>
+            </div>
+            <div class="badge" style="margin-bottom: 0.5rem;">${r.service_used}</div>
+            <p class="small">${r.comment}</p>
+            <div class="muted small" style="margin-top: 0.6rem;">${r.created_at}</div>
+        </article>
+    `).join("");
 }
 
-async function checkVaultSession() {
+$("#review-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+        author: $("#rev-author").value,
+        service_used: $("#rev-service").value,
+        rating: $("#rev-rating").value,
+        comment: $("#rev-comment").value
+    };
+    const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.ok) {
+        e.target.reset();
+        loadReviews();
+        loadStats();
+        showToast("Paldies! Tava atsauksme ir pievienota.", "success");
+    } else {
+        showToast(data.error, "error");
+    }
+});
+
+// Meistara Seifs
+async function checkVault() {
     const res = await fetch("/api/vault/status");
     const data = await res.json();
-    setVaultUI(data.is_admin);
+    if (data.unlocked) {
+        $("#vault-locked").classList.add("hidden");
+        $("#vault-unlocked").classList.remove("hidden");
+        loadVaultData();
+    } else {
+        $("#vault-locked").classList.remove("hidden");
+        $("#vault-unlocked").classList.add("hidden");
+    }
 }
 
-async function unlockVault() {
-    const pin = document.getElementById("vault-pin").value;
+$("#vault-unlock-btn").addEventListener("click", async () => {
+    const pin = $("#vault-pin").value;
     const res = await fetch("/api/vault/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin })
     });
     const data = await res.json();
-    if (!res.ok) {
-        document.getElementById("vault-login-msg").textContent = data.error;
-        return;
+    if (data.ok) {
+        $("#vault-error").textContent = "";
+        $("#vault-pin").value = "";
+        showToast("Meistara Seifs atslēgts", "success");
+        checkVault();
+    } else {
+        $("#vault-error").textContent = data.error;
     }
-    document.getElementById("vault-pin").value = "";
-    setVaultUI(true);
-}
+});
 
-async function lockVault() {
+$("#vault-pin").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#vault-unlock-btn").click();
+});
+
+$("#vault-lock-btn").addEventListener("click", async () => {
     await fetch("/api/vault/logout", { method: "POST" });
-    setVaultUI(false);
+    showToast("Seifs aizslēgts");
+    checkVault();
+});
+
+async function loadVaultData() {
+    loadNotes();
+    loadAdminOrders();
+    loadAdminPCs();
+    loadAdminRepairs();
 }
 
-function setVaultUI(isAdmin) {
-    document.getElementById("vault-locked").classList.toggle("hidden", isAdmin);
-    document.getElementById("vault-unlocked").classList.toggle("hidden", !isAdmin);
-    if (isAdmin) {
-        loadVaultNotes();
-        loadAdminOrders();
-        loadAdminRepairs();
-    }
-}
-
-async function loadVaultNotes() {
-    const q = encodeURIComponent(document.getElementById("vault-search").value.trim());
+async function loadNotes() {
+    const q = encodeURIComponent($("#note-search").value);
     const res = await fetch(`/api/vault/notes?q=${q}`);
-    if (!res.ok) return;
     const notes = await res.json();
-    document.getElementById("vault-notes-list").innerHTML = notes.map(n => `
+    $("#notes-list").innerHTML = notes.map((n) => `
         <div class="vault-item">
             <div class="pc-top">
-                <span class="badge">${escapeHtml(n.category)}  ${escapeHtml(n.difficulty)}</span>
-                <button class="btn-danger-sm" onclick="deleteVaultNote(${n.id})">Dzēst</button>
+                <strong>${n.title}</strong>
+                <span class="badge">${n.category}</span>
             </div>
-            <h4>${escapeHtml(n.title)}</h4>
-            <p>${escapeHtml(n.solution)}</p>
-            ${n.commands ? `<code>${escapeHtml(n.commands)}</code>` : ""}
+            <p class="small muted">Simptomi: ${n.symptoms}</p>
+            <p class="small">${n.solution}</p>
+            ${n.command ? `
+                <div class="cmd-row">
+                    <code>${n.command}</code>
+                    <button type="button" class="btn-outline-sm" onclick="copyText('${n.command.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}', 'Komanda')">Kopēt</button>
+                </div>` : ""}
+            <div style="margin-top: 0.5rem;">
+                <button class="btn-danger-sm" onclick="deleteNote(${n.id})">Dzēst</button>
+            </div>
         </div>
     `).join("");
 }
 
-async function addVaultNote() {
-    const payload = {
-        title: document.getElementById("vn-title").value.trim(),
-        category: document.getElementById("vn-cat").value.trim() || "Diagnostika",
-        difficulty: document.getElementById("vn-diff").value,
-        solution: document.getElementById("vn-sol").value.trim(),
-        commands: document.getElementById("vn-cmd").value.trim()
-    };
-    const res = await fetch("/api/vault/notes", {
+$("#note-search").addEventListener("input", loadNotes);
+
+$("#add-note-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await fetch("/api/vault/notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+            title: $("#note-title").value,
+            category: $("#note-cat").value,
+            symptoms: $("#note-symptoms").value,
+            solution: $("#note-solution").value,
+            command: $("#note-cmd").value
+        })
     });
-    if (!res.ok) return;
-    document.getElementById("vn-title").value = "";
-    document.getElementById("vn-sol").value = "";
-    document.getElementById("vn-cmd").value = "";
-    loadVaultNotes();
-}
+    e.target.reset();
+    showToast("Risinājums pievienots zināšanu bāzei", "success");
+    loadNotes();
+});
 
-async function deleteVaultNote(id) {
+async function deleteNote(id) {
     await fetch(`/api/vault/notes/${id}`, { method: "DELETE" });
-    loadVaultNotes();
+    showToast("Ieraksts dzēsts");
+    loadNotes();
 }
 
-async function addNewPC() {
-    const payload = {
-        title: document.getElementById("new-pc-title").value.trim(),
-        category: document.getElementById("new-pc-cat").value,
-        specs: document.getElementById("new-pc-specs").value.trim(),
-        condition: document.getElementById("new-pc-cond").value.trim() || "Lietots, pārbaudīts",
-        price: parseFloat(document.getElementById("new-pc-price").value || "0")
-    };
+$("#add-pc-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
     const res = await fetch("/api/pcs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+            name: $("#new-pc-name").value,
+            category: $("#new-pc-cat").value,
+            specs: $("#new-pc-specs").value,
+            condition: $("#new-pc-cond").value,
+            warranty: $("#new-pc-warranty").value,
+            price: $("#new-pc-price").value
+        })
     });
-    if (!res.ok) return;
-    document.getElementById("new-pc-title").value = "";
-    document.getElementById("new-pc-specs").value = "";
-    document.getElementById("new-pc-price").value = "";
-    loadPCs();
-    loadAdminOrders();
-    alert("Dators pievienots veikalam!");
-}
+    if (res.ok) {
+        e.target.reset();
+        loadPCs();
+        loadAdminPCs();
+        loadStats();
+        showToast("Jauns dators publicēts veikalā!", "success");
+    }
+});
 
-async function loadAdminOrders() {
-    const [ordersRes, pcsRes] = await Promise.all([fetch("/api/orders"), fetch("/api/pcs")]);
-    if (!ordersRes.ok) return;
-    const orders = await ordersRes.json();
-    const pcs = await pcsRes.json();
+async function loadAdminPCs() {
+    const res = await fetch("/api/pcs");
+    const pcs = await res.json();
 
-    const ordersHtml = orders.map(o => `
+    const soldRevenue = pcs
+        .filter((p) => p.status === "sold")
+        .reduce((acc, p) => acc + Number(p.price), 0);
+    $("#kpi-revenue").textContent = `${soldRevenue.toFixed(0)} €`;
+
+    $("#admin-pcs-list").innerHTML = pcs.map((p) => `
         <div class="service-row">
             <div>
-                <strong>${escapeHtml(o.pc_title)}</strong> (${o.price} €)<br>
-                <span class="small">${escapeHtml(o.buyer_name)} — ${escapeHtml(o.buyer_contact)} (${escapeHtml(o.note)})</span>
+                <strong>${p.name}</strong> (${p.price} &euro;)
+                <span class="badge">${p.status === "available" ? "Pieejams" : "Pārdots"}</span>
             </div>
-        </div>
-    `).join("") || `<p class="muted small">Nav jaunu pirkuma pieteikumu.</p>`;
-
-    const pcsManageHtml = pcs.map(p => `
-        <div class="service-row">
-            <span>${escapeHtml(p.title)} (${p.status})</span>
-            <div>
-                <button class="btn-outline-sm" onclick="togglePC(${p.id})">${p.status === "available" ? "Atzīmēt Pārdots" : "Atgriezt"}</button>
-                <button class="btn-danger-sm" onclick="removePC(${p.id})"></button>
+            <div class="inline-form">
+                <button class="btn-outline-sm" onclick="toggleSold(${p.id})">
+                    ${p.status === "available" ? "Atzīmēt Pārdots" : "Atgriezt veikalā"}
+                </button>
+                <button class="btn-danger-sm" onclick="deletePC(${p.id})">Dzēst</button>
             </div>
         </div>
     `).join("");
-
-    document.getElementById("admin-orders-list").innerHTML = ordersHtml + `<hr style="border-color:#263244;"><h4>Veikala pārvaldība</h4>` + pcsManageHtml;
 }
 
-async function togglePC(id) {
-    await fetch(`/api/pcs/${id}/toggle`, { method: "PATCH" });
+async function toggleSold(id) {
+    await fetch(`/api/pcs/${id}/sold`, { method: "POST" });
     loadPCs();
-    loadAdminOrders();
+    loadAdminPCs();
+    loadStats();
+    showToast("Datora statuss atjaunināts");
 }
 
-async function removePC(id) {
+async function deletePC(id) {
     await fetch(`/api/pcs/${id}`, { method: "DELETE" });
     loadPCs();
+    loadAdminPCs();
+    loadStats();
+    showToast("Dators izņemts no kataloga");
+}
+
+async function loadAdminOrders() {
+    const res = await fetch("/api/orders");
+    const orders = await res.json();
+    const pendingCount = orders.filter((o) => o.status === "Jauns").length;
+    $("#kpi-pending-orders").textContent = pendingCount;
+
+    $("#orders-list").innerHTML = orders.length
+        ? orders.map((o) => `
+            <div class="vault-item">
+                <div class="pc-top">
+                    <strong>${o.pc_name || "Dators"} (${o.pc_price || 0} &euro;)</strong>
+                    <span class="badge">${o.status || "Jauns"}</span>
+                </div>
+                <div class="small">${o.customer_name} (${o.contact})</div>
+                <div class="muted small">${o.note || "Bez piezīmes"} &bull; ${o.created_at}</div>
+                <div class="inline-form" style="margin-top: 0.5rem;">
+                    <button class="btn-outline-sm" onclick="setOrderStatus(${o.id}, 'Apstiprināts')">Apstiprināt pārdošanu</button>
+                    <button class="btn-danger-sm" onclick="setOrderStatus(${o.id}, 'Atcelts')">Atcelt</button>
+                </div>
+            </div>`).join("")
+        : `<p class="muted small">Nav jaunu pirkuma pieteikumu.</p>`;
+}
+
+async function setOrderStatus(id, status) {
+    await fetch(`/api/orders/${id}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+    });
     loadAdminOrders();
+    loadAdminPCs();
+    loadPCs();
+    loadStats();
+    showToast(`Pasūtījuma statuss: ${status}`, "success");
 }
 
 async function loadAdminRepairs() {
     const res = await fetch("/api/repairs");
-    if (!res.ok) return;
     const repairs = await res.json();
-    document.getElementById("admin-repairs-list").innerHTML = repairs.map(r => `
+    const activeCount = repairs.filter((r) => r.status !== "Gatavs").length;
+    $("#kpi-active-repairs").textContent = activeCount;
+
+    $("#admin-repairs-list").innerHTML = repairs.map((r) => `
         <div class="repair-admin-row">
-            <div>
-                <strong>${escapeHtml(r.ticket_code)}</strong>  ${escapeHtml(r.client_name)} (${escapeHtml(r.contact)})<br>
-                <span class="small">${escapeHtml(r.device)} [${escapeHtml(r.service_type)}]: ${escapeHtml(r.problem)}</span>
+            <div style="flex: 1;">
+                <strong>${r.code}</strong> &mdash; ${r.customer_name} (${r.contact})
+                <div class="small">${r.device} [${r.service_type}]: ${r.problem}</div>
+                <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" placeholder="Meistara atzīme klientam..." style="margin-top: 0.4rem;">
             </div>
             <div class="inline-form">
-                <select id="st-${r.id}">
-                    ${["Pieņemts", "Diagnostikā", "Procesā", "Gatavs"].map(s => `<option value="${s}" ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}
+                <select id="rst-${r.id}">
+                    <option ${r.status === "Gaida" ? "selected" : ""}>Gaida</option>
+                    <option ${r.status === "Procesā" ? "selected" : ""}>Procesā</option>
+                    <option ${r.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
                 </select>
-                <input type="number" id="pr-${r.id}" value="${r.estimated_price}" style="width:85px;">
-                <button onclick="saveRepairStatus(${r.id})">Saglabāt</button>
+                <input type="number" id="rpr-${r.id}" value="${r.price}" style="width:90px" min="0" step="1">
+                <button class="btn-outline-sm" onclick="saveRepair(${r.id})">Saglabāt</button>
             </div>
         </div>
     `).join("");
 }
 
-async function saveRepairStatus(id) {
-    const status = document.getElementById(`st-${id}`).value;
-    const estimated_price = parseFloat(document.getElementById(`pr-${id}`).value || "0");
+async function saveRepair(id) {
     await fetch(`/api/repairs/${id}`, {
-        method: "PATCH",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, estimated_price })
+        body: JSON.stringify({
+            status: $(`#rst-${id}`).value,
+            price: $(`#rpr-${id}`).value,
+            tech_note: $(`#rnote-${id}`).value
+        })
     });
-    alert("Remonta statuss atjaunināts!");
+    loadAdminRepairs();
+    loadStats();
+    showToast("Remonta statuss un piezīme saglabāta!", "success");
 }
 
+// Sākotnējā datu ielāde
+loadStats();
 loadPCs();
 loadServices();
+loadReviews();
