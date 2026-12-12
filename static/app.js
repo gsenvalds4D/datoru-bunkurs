@@ -23,18 +23,117 @@ function copyText(text, label = "Teksts") {
     });
 }
 
+function switchTab(target) {
+    $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+    $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
+    $(`#tab-${target}`).classList.remove("hidden");
+    if (target === "vault") checkVault();
+    if (target === "reviews") loadReviews();
+}
+
 // Cilņu pārslēgšana
 $$(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-        $$(".nav-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.tab;
-        $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
-        $(`#tab-${target}`).classList.remove("hidden");
-        if (target === "vault") checkVault();
-        if (target === "reviews") loadReviews();
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+// Bunkurs AI Asistents
+$("#ai-fab").addEventListener("click", () => {
+    $("#ai-panel").classList.toggle("hidden");
+    $("#ai-input").focus();
+});
+
+$("#ai-close").addEventListener("click", () => {
+    $("#ai-panel").classList.add("hidden");
+});
+
+$$(".ai-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+        sendAIMessage(chip.dataset.q);
     });
 });
+
+$("#ai-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const msg = $("#ai-input").value.trim();
+    if (!msg) return;
+    $("#ai-input").value = "";
+    sendAIMessage(msg);
+});
+
+async function sendAIMessage(message) {
+    const box = $("#ai-messages");
+    const userBubble = document.createElement("div");
+    userBubble.className = "ai-msg ai-user";
+    userBubble.textContent = message;
+    box.appendChild(userBubble);
+
+    const typing = document.createElement("div");
+    typing.className = "ai-msg ai-bot muted";
+    typing.textContent = "Bunkurs AI analizē...";
+    box.appendChild(typing);
+    box.scrollTop = box.scrollHeight;
+
+    try {
+        const res = await fetch("/api/ai/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        typing.remove();
+
+        const botBubble = document.createElement("div");
+        botBubble.className = "ai-msg ai-bot";
+        botBubble.innerHTML = `<div style="white-space: pre-line;">${data.reply}</div>`;
+
+        if (data.cards && data.cards.length) {
+            const cardsHtml = data.cards.map((c) => `
+                <div class="ai-pc-card">
+                    <div class="pc-top">
+                        <strong>${c.name}</strong>
+                        <span class="price-tag" style="font-size: 0.95rem;">${c.price} &euro;</span>
+                    </div>
+                    <div class="muted" style="font-size: 0.76rem; margin: 0.25rem 0;">${c.specs}</div>
+                    <button type="button" class="btn-outline-sm" onclick="openReserve(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${c.price})">
+                        Rezervēt datoru
+                    </button>
+                </div>
+            `).join("");
+            botBubble.insertAdjacentHTML("beforeend", cardsHtml);
+        }
+
+        if (data.actions && data.actions.length) {
+            const actionsWrap = document.createElement("div");
+            actionsWrap.className = "ai-actions";
+            data.actions.forEach((act) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "btn-outline-sm";
+                b.textContent = act.label;
+                b.addEventListener("click", () => {
+                    if (act.type === "tab") {
+                        switchTab(act.tab);
+                    } else if (act.type === "copy") {
+                        copyText(act.text, "Teksts");
+                    } else if (act.type === "prefill_repair") {
+                        switchTab("repair");
+                        $("#rep-type").value = act.service_type || "Klātienē";
+                        $("#rep-problem").value = act.problem || "";
+                        $("#rep-name").focus();
+                        showToast("Remonta forma sagatavota!");
+                    }
+                });
+                actionsWrap.appendChild(b);
+            });
+            botBubble.appendChild(actionsWrap);
+        }
+
+        box.appendChild(botBubble);
+        box.scrollTop = box.scrollHeight;
+    } catch (err) {
+        typing.textContent = "Neizdevās sazināties ar Bunkurs AI serveri.";
+    }
+}
 
 async function loadStats() {
     const res = await fetch("/api/stats");
@@ -297,7 +396,7 @@ function recalc() {
     $("#calc-time").textContent = `${mins} min`;
 }
 
-// Remonta pieteikums & Statusa pārbaude ar progresa joslu
+// Remonta pieteikums & Statusa pārbaude
 $("#repair-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
@@ -416,7 +515,7 @@ $("#vault-unlock-btn").addEventListener("click", async () => {
     if (data.ok) {
         $("#vault-error").textContent = "";
         $("#vault-pin").value = "";
-        showToast("Meistara Seifs atslēgts", "success");
+        showToast("Meistara Seifs atslēgts — Bunkurs AI pārgāja Meistara Copilot režīmā!", "success");
         checkVault();
     } else {
         $("#vault-error").textContent = data.error;

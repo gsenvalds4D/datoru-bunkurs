@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Datoru Bunkurs — Datoru veikals, konfigurators un serviss</title>
+    <title>Datoru Bunkurs — Datoru veikals, konfigurators un AI serviss</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
             <span class="pulse-dot"></span>
             <div>
                 <h1>DATORU <span>BUNKURS</span></h1>
-                <p class="brand-sub">Datoru tirdzniecība &bull; Konfigurators &bull; Serviss</p>
+                <p class="brand-sub">Datoru tirdzniecība &bull; Konfigurators &bull; AI Serviss</p>
             </div>
         </div>
         <nav class="nav-tabs">
@@ -28,7 +28,7 @@
     <section class="hero-strip">
         <div class="hero-inner">
             <div class="hero-copy">
-                <span class="status-pill">Darbnīca aktīva &bull; Atlaižu kods jauniem pasūtījumiem: BUNKURS10</span>
+                <span class="status-pill">Darbnīca aktīva &bull; Bunkurs AI asistents tiešsaistē</span>
                 <h2>Pārbaudīta datortehnika ar garantiju, individuāla komplektēšana un ātrs serviss</h2>
                 <p class="muted">Katrs dators pirms nodošanas iziet stresa testus, termopastas maiņu un pilnu aparatūras diagnostiku.</p>
             </div>
@@ -378,6 +378,39 @@
             <div id="compare-table-wrap" style="overflow-x: auto; margin-top: 1rem;"></div>
         </div>
     </div>
+
+    <!-- BUNKURS AI ASISTENTS -->
+    <button id="ai-fab" class="ai-fab" type="button" title="Atvērt Bunkurs AI asistentu">
+        <span class="ai-dot"></span> Bunkurs AI Asistents
+    </button>
+
+    <aside id="ai-panel" class="ai-panel hidden">
+        <div class="ai-header">
+            <div>
+                <strong>Bunkurs AI Asistents</strong>
+                <div class="small muted">Datoru izvēle &bull; Diagnostika &bull; Statuss</div>
+            </div>
+            <button id="ai-close" class="btn-outline-sm" type="button">&times;</button>
+        </div>
+
+        <div id="ai-messages" class="ai-messages">
+            <div class="ai-msg ai-bot">
+                Sveiks! Esmu <strong>Bunkurs AI</strong>. Pajautā man par datoru izvēli pēc budžeta, datora kļūmēm vai remonta kodu (piem., <code>DB-1001</code>)!
+            </div>
+        </div>
+
+        <div class="ai-chips">
+            <button type="button" class="ai-chip" data-q="Iesaki datoru spēlēm līdz 700 €">Dators līdz 700 €</button>
+            <button type="button" class="ai-chip" data-q="Dators pārkarst un skaļi rūc">Dators pārkarst</button>
+            <button type="button" class="ai-chip" data-q="Pārbaudi statusu DB-1001">Statuss DB-1001</button>
+            <button type="button" class="ai-chip" data-q="Kādi ir atlaižu kodi?">Atlaižu kodi</button>
+        </div>
+
+        <form id="ai-form" class="ai-input-row">
+            <input type="text" id="ai-input" placeholder="Uzdod jautājumu AI asistentam..." autocomplete="off">
+            <button type="submit">Sūtīt</button>
+        </form>
+    </aside>
 
     <div id="toast-container" class="toast-container"></div>
 

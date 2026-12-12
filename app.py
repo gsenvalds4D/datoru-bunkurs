@@ -4,6 +4,7 @@ import random
 from datetime import datetime
 from functools import wraps
 from flask import Flask, Response, jsonify, render_template, request, session
+from ai_assistant import ask_bunkurs_ai
 from database import get_db, get_stats, init_db
 from services import PC_PARTS, apply_promo, evaluate_custom_build, generate_repairs_csv
 
@@ -39,6 +40,14 @@ def index():
 @app.route("/api/stats", methods=["GET"])
 def api_stats():
     return jsonify(get_stats())
+
+
+@app.route("/api/ai/chat", methods=["POST"])
+def api_ai_chat():
+    data = request.get_json(force=True)
+    message = data.get("message", "")
+    result = ask_bunkurs_ai(message, vault_unlocked=bool(session.get("vault_unlocked")))
+    return jsonify(result)
 
 
 @app.route("/api/services", methods=["GET"])
