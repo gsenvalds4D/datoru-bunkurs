@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Datoru Bunkurs — Tirdzniecība, Remonts & Attālinātā Palīdzība</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="brand">
+            <span class="pulse-dot"></span>
+            <h1>DATORU <span>BUNKURS</span></h1>
+        </div>
+        <nav class="nav-tabs">
+            <button class="nav-btn active" data-section="store" onclick="showSection('store')">Datoru veikals</button>
+            <button class="nav-btn" data-section="repair" onclick="showSection('repair')">Remonts & Attālināti</button>
+            <button class="nav-btn" data-section="calc" onclick="showSection('calc')">Izmaksu kalkulators</button>
+            <button class="nav-btn vault-tab" data-section="vault" onclick="showSection('vault')">Meistara Seifs</button>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="sec-store" class="page-section">
+            <div class="section-head">
+                <div>
+                    <h2>Pārbaudīti datori un komplektācijas</h2>
+                    <p>Katrs dators pirms pārdošanas ir iztīrīts, notestēts un gatavs darbam.</p>
+                </div>
+                <div class="filters">
+                    <input type="text" id="pc-search" placeholder="Meklēt CPU, GPU, RAM..." oninput="loadPCs()">
+                    <select id="pc-category" onchange="loadPCs()">
+                        <option value="">Visas kategorijas</option>
+                        <option value="Spēlēm">Spēlēm</option>
+                        <option value="Darbam">Darbam</option>
+                    </select>
+                </div>
+            </div>
+            <div id="pc-grid" class="grid"></div>
+        </section>
+
+        <section id="sec-repair" class="page-section hidden">
+            <div class="two-col">
+                <div class="card">
+                    <h2>Pieteikt remontu vai attālināto palīdzību</h2>
+                    <p class="muted">Attālinātā palīdzība notiek caur AnyDesk vai TeamViewer 15 minūšu laikā.</p>
+                    <label>Tavs vārds</label>
+                    <input type="text" id="rep-name" placeholder="Piem., Mārtiņš">
+                    <label>Telefons vai e-pasts</label>
+                    <input type="text" id="rep-contact" placeholder="29XXXXXX vai epasts@piemers.lv">
+                    <label>Datora modelis</label>
+                    <input type="text" id="rep-device" placeholder="Piem., Lenovo Legion 5 vai Stacionārais PC">
+                    <label>Pakalpojuma veids</label>
+                    <select id="rep-type">
+                        <option value="Klātienē">Klātienē (datora nodošana remontam)</option>
+                        <option value="Attālināti">Attālināti (AnyDesk / TeamViewer)</option>
+                    </select>
+                    <label>Problēmas apraksts</label>
+                    <textarea id="rep-problem" rows="3" placeholder="Apraksti, kas notiek ar datoru..."></textarea>
+                    <button onclick="submitRepair()">Nosūtīt pieteikumu</button>
+                    <div id="rep-result" class="notice"></div>
+                </div>
+
+                <div>
+                    <div class="card">
+                        <h3>Pārbaudīt remonta statusu</h3>
+                        <div class="inline-form">
+                            <input type="text" id="track-code" placeholder="Ievadi kodu (piem., DB-1001)">
+                            <button onclick="trackRepair()">Pārbaudīt</button>
+                        </div>
+                        <div id="track-result" class="notice"></div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Pakalpojumu cenrādis</h3>
+                        <div id="services-list"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="sec-calc" class="page-section hidden">
+            <div class="card">
+                <h2>Ātrais remonta un apkopes izmaksu kalkulators</h2>
+                <p class="muted">Atzīmē nepieciešamos darbus, lai uzreiz redzētu aptuveno cenu un izpildes laiku.</p>
+                <div id="calc-options" class="calc-list"></div>
+                <div class="calc-summary">
+                    <div>Aptuvenā summa: <strong id="calc-total">0.00 €</strong></div>
+                    <div>Paredzamais laiks: <strong id="calc-time">0 min</strong></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="sec-vault" class="page-section hidden">
+            <div id="vault-locked" class="card lock-box">
+                <h2>Meistara Seifs — Slēgtā darba zona</h2>
+                <p class="muted">Pieeja tikai autorizētam meistaram. Ievadi PIN kodu (noklusējuma: <code>2026</code>).</p>
+                <div class="inline-form">
+                    <input type="password" id="vault-pin" placeholder="PIN kods" onkeydown="if(event.key==='Enter') unlockVault()">
+                    <button onclick="unlockVault()">Atslēgt seifu</button>
+                </div>
+                <div id="vault-login-msg" class="notice"></div>
+            </div>
+
+            <div id="vault-unlocked" class="hidden">
+                <div class="vault-topbar">
+                    <h2>Meistara vadības centrs & Slepenie risinājumi</h2>
+                    <button class="btn-outline" onclick="lockVault()">Aizslēgt seifu</button>
+                </div>
+
+                <div class="two-col">
+                    <div class="card">
+                        <h3>Sarežģīto IT gadījumu zināšanu bāze</h3>
+                        <input type="text" id="vault-search" placeholder="Meklēt risinājumu vai komandu..." oninput="loadVaultNotes()">
+                        <details class="add-box">
+                            <summary>+ Pievienot jaunu slepeno risinājumu</summary>
+                            <input type="text" id="vn-title" placeholder="Gadījuma nosaukums">
+                            <input type="text" id="vn-cat" placeholder="Kategorija (piem., Datu atgūšana, Tīkli)">
+                            <select id="vn-diff">
+                                <option value="Vidēja">Vidēja sarežģītība</option>
+                                <option value="Augsta">Augsta sarežģītība</option>
+                                <option value="Kritiska">Kritiska / Ekstrēma</option>
+                            </select>
+                            <textarea id="vn-sol" rows="3" placeholder="Soli pa solim risinājums..."></textarea>
+                            <input type="text" id="vn-cmd" placeholder="Termināļa / diagnostikas komanda (neobligāti)">
+                            <button onclick="addVaultNote()">Saglabāt seifā</button>
+                        </details>
+                        <div id="vault-notes-list"></div>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <h3>Pievienot datoru veikalam</h3>
+                            <input type="text" id="new-pc-title" placeholder="Datora nosaukums">
+                            <select id="new-pc-cat">
+                                <option value="Spēlēm">Spēlēm</option>
+                                <option value="Darbam">Darbam</option>
+                            </select>
+                            <input type="text" id="new-pc-specs" placeholder="Specifikācija (CPU | GPU | RAM | SSD)">
+                            <input type="text" id="new-pc-cond" placeholder="Stāvoklis un garantija">
+                            <input type="number" id="new-pc-price" placeholder="Cena (€)">
+                            <button onclick="addNewPC()">Publicēt veikalā</button>
+                        </div>
+
+                        <div class="card">
+                            <h3>Pircēju pieteikumi datoriem</h3>
+                            <div id="admin-orders-list"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Aktīvie remonta un attālinātās palīdzības pieteikumi</h3>
+                    <div id="admin-repairs-list"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="buy-modal" class="modal hidden">
+        <div class="modal-box">
+            <h3 id="modal-pc-title">Rezervēt datoru</h3>
+            <input type="hidden" id="modal-pc-id">
+            <input type="text" id="buyer-name" placeholder="Tavs vārds">
+            <input type="text" id="buyer-contact" placeholder="Telefons vai e-pasts">
+            <input type="text" id="buyer-note" placeholder="Piezīme (piem., vēlos apskatīt klātienē)">
+            <div class="modal-actions">
+                <button onclick="confirmOrder()">Apstiprināt rezervāciju</button>
+                <button class="btn-outline" onclick="closeBuyModal()">Atcelt</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
