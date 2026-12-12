@@ -23,7 +23,7 @@ class DatoruBunkursTestCase(unittest.TestCase):
     def test_01_homepage_renders(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn("DATORU", res.get_data(as_text=True))
+        self.assertIn("Bunkurs AI", res.get_data(as_text=True))
 
     def test_02_pcs_filter_and_sort(self):
         res = self.client.get("/api/pcs?q=RTX&sort=price_asc")
@@ -78,6 +78,18 @@ class DatoruBunkursTestCase(unittest.TestCase):
         csv_res = self.client.get("/api/export/repairs.csv")
         self.assertEqual(csv_res.status_code, 200)
         self.assertIn("DB-1001", csv_res.get_data(as_text=True))
+
+    def test_06_ai_assistant_recommendations_and_tracking(self):
+        pc_res = self.client.post("/api/ai/chat", json={"message": "Iesaki datoru spēlēm līdz 700 €"})
+        pc_data = pc_res.get_json()
+        self.assertEqual(pc_res.status_code, 200)
+        self.assertEqual(pc_data["intent"], "pc_recommendation")
+        self.assertGreaterEqual(len(pc_data["cards"]), 1)
+
+        rep_res = self.client.post("/api/ai/chat", json={"message": "Kāds ir statuss kodam DB-1001?"})
+        rep_data = rep_res.get_json()
+        self.assertEqual(rep_data["intent"], "track_repair")
+        self.assertIn("DB-1001", rep_data["reply"])
 
 
 if __name__ == "__main__":
