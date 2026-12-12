@@ -82,6 +82,16 @@ def init_db():
         )
     """)
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS ai_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_message TEXT NOT NULL,
+            intent TEXT NOT NULL,
+            ai_reply TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    """)
+
     migrations = [
         "ALTER TABLE pcs ADD COLUMN warranty TEXT NOT NULL DEFAULT '12 mēnešu garantija'",
         "ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'Jauns'",
@@ -157,12 +167,14 @@ def get_stats():
     available_pcs = conn.execute("SELECT COUNT(*) FROM pcs WHERE status = 'available'").fetchone()[0]
     completed_repairs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
     active_repairs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status != 'Gatavs'").fetchone()[0]
+    ai_queries = conn.execute("SELECT COUNT(*) FROM ai_logs").fetchone()[0]
     rev_row = conn.execute("SELECT ROUND(AVG(rating), 1) AS avg_r, COUNT(*) AS cnt FROM reviews").fetchone()
     conn.close()
     return {
         "available_pcs": available_pcs,
         "completed_repairs": completed_repairs + 142,
         "active_repairs": active_repairs,
+        "ai_queries": ai_queries,
         "avg_rating": rev_row["avg_r"] or 5.0,
         "review_count": rev_row["cnt"]
     }
