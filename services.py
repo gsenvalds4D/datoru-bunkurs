@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 
 PROMO_CODES = {
     "BUNKURS10": 0.10,
@@ -127,6 +128,153 @@ def evaluate_custom_build(selection: dict):
         "balance": perf["balance"],
         "warnings": warnings,
         "summary": summary
+    }
+
+
+def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = ""):
+    target_budget = max(545.0, float(budget or 750))
+    best_score = -1.0
+    best_selection = {
+        "cpu": "i5-12400f",
+        "gpu": "rx6600",
+        "ram": "16gb",
+        "storage": "500gb",
+        "psu_case": "600w",
+        "promo_code": promo_code
+    }
+
+    for cpu in PC_PARTS["cpu"]:
+        for gpu in PC_PARTS["gpu"]:
+            for ram in PC_PARTS["ram"]:
+                for storage in PC_PARTS["storage"]:
+                    for psu in PC_PARTS["psu_case"]:
+                        watts = cpu["watts"] + gpu["watts"] + ram["watts"] + storage["watts"] + 45
+                        if watts > psu["psu_watts"] * 0.82:
+                            continue
+                        subtotal = cpu["price"] + gpu["price"] + ram["price"] + storage["price"] + psu["price"] + ASSEMBLY_FEE
+                        final = apply_promo(subtotal, promo_code)["final_price"]
+                        if final > target_budget:
+                            continue
+
+                        gap_penalty = max(0, (gpu["score"] - cpu["score"]) - 12) * 0.8
+                        if goal == "workstation":
+                            val = cpu["score"] * 0.45 + ram["score"] * 0.25 + storage["score"] * 0.15 + gpu["score"] * 0.15
+                        elif goal == "qhd":
+                            val = gpu["score"] * 0.52 + cpu["score"] * 0.30 + ram["score"] * 0.18 - gap_penalty
+                        else:
+                            val = gpu["score"] * 0.55 + cpu["score"] * 0.32 + ram["score"] * 0.13 - gap_penalty
+
+                        # Neliels bonuss par budžeta pilnvērtīgu izmantošanu
+                        val += (final / target_budget) * 2.5
+                        if val > best_score:
+                            best_score = val
+                            best_selection = {
+                                "cpu": cpu["id"],
+                                "gpu": gpu["id"],
+                                "ram": ram["id"],
+                                "storage": storage["id"],
+                                "psu_case": psu["id"],
+                                "promo_code": promo_code
+                            }
+
+    eval_data = evaluate_custom_build(best_selection)
+    goal_labels = {
+        "gaming": "maksimālam FPS spēlēs",
+        "qhd": "1440p QHD izšķirtspējai",
+        "workstation": "darbstacijai un video montāžai"
+    }
+    eval_data["selection"] = best_selection
+    eval_data["reason"] = (
+        f"AI piemeklēja sabalansētāko komplektāciju {goal_labels.get(goal, 'spēlēm')} "
+        f"budžetā līdz {target_budget:.0f} € (gala cena: {eval_data['final_price']:.0f} €)."
+    )
+    return eval_data
+
+
+def analyze_diagnostic_text(raw_text: str):
+    text = (raw_text or "").strip()
+    upper = text.upper()
+
+    # Iegūst aparatūras datus no systeminfo vai bunkurs_scan.ps1
+    hw_lines = []
+    device_guess = "Stacionārais PC / Portatīvais dators"
+    for line in text.splitlines():
+        clean = line.strip()
+        low = clean.lower()
+        if any(k in low for k in ("system model:", "modelis:", "device:")):
+            val = clean.split(":", 1)[-1].strip()
+            if val:
+                device_guess = val
+                hw_lines.append(f"Modelis: {val}")
+        elif any(k in low for k in ("processor", "cpu:", "procesors:")):
+            hw_lines.append(clean)
+        elif any(k in low for k in ("total physical memory", "ram:", "atmiņa:")):
+            hw_lines.append(clean)
+        elif any(k in low for k in ("gpu:", "videokarte:", "display:")):
+            hw_lines.append(clean)
+        elif any(k in low for k in ("disk", "ssd", "smart", "temp")):
+            hw_lines.append(clean)
+
+    # BSOD un kļūdu kodu analīze
+    if any(k in upper for k in ("VIDEO_TDR_FAILURE", "NVLDDMKM", "ATIKMPAG", "DXGKRNL", "0X00000116")):
+        diagnosis = "Videokartes (GPU) draivera vai grafikas procesora atteice (TDR)"
+        severity = "Augsta"
+        service_type = "Klātienē"
+        price = 25
+        steps = [
+            "Drošajā režīmā (Safe Mode) ar DDU pilnībā dzēst bojātos GPU draiverus.",
+            "Pārbaudīt videokartes temperatūras un barošanas kabeļus zem FurMark slodzes.",
+            "Uzstādīt stabilu WHQL draivera versiju."
+        ]
+    elif any(k in upper for k in ("MEMORY_MANAGEMENT", "PAGE_FAULT_IN_NONPAGED_AREA", "IRQL_NOT_LESS_OR_EQUAL", "0X0000001A", "0X00000050")):
+        diagnosis = "Operatīvās atmiņas (RAM) kļūda vai kodola atmiņas konflikts"
+        severity = "Augsta"
+        service_type = "Klātienē"
+        price = 20
+        steps = [
+            "Veikt operatīvās atmiņas moduļu pārbaudi ar MemTest86.",
+            "Notīrīt RAM kontaktus un pārbaudīt XMP/DOCP profila stabilitāti BIOS.",
+            "Nepieciešamības gadījumā nomainīt bojāto RAM moduli."
+        ]
+    elif any(k in upper for k in ("CRITICAL_PROCESS_DIED", "UNMOUNTABLE_BOOT_VOLUME", "INACCESSIBLE_BOOT_DEVICE", "KERNEL_DATA_INPAGE_ERROR", "0X000000EF")):
+        diagnosis = "SSD/HDD diska lasīšanas kļūda vai bojāti Windows sāknēšanas faili"
+        severity = "Kritiska"
+        service_type = "Klātienē"
+        price = 35
+        steps = [
+            "Pārbaudīt SSD SMART veselību un sliktos sektorus.",
+            "Atjaunot Windows sistēmas failus (DISM / SFC) un sāknēšanas ierakstu (BCD).",
+            "Veikt lietotāja datu rezerves kopiju pirms remonta."
+        ]
+    elif any(k in upper for k in ("WHEA_UNCORRECTABLE_ERROR", "CLOCK_WATCHDOG_TIMEOUT", "OVERHEAT", "PĀRKARST", "95°C", "98°C")):
+        diagnosis = "Procesora (CPU) pārkaršana vai aparatūras sprieguma nestabilitāte"
+        severity = "Augsta"
+        service_type = "Klātienē"
+        price = 30
+        steps = [
+            "Iztīrīt dzesēšanas radiatoru no putekļiem un nomainīt termopastu pret Arctic MX-6.",
+            "Pārbaudīt ventilatora apgriezienus un CPU temperatūru zem slodzes."
+        ]
+    else:
+        diagnosis = "Sistēmas veiktspējas samazināšanās, fona procesu vai draiveru neatbilstība"
+        severity = "Vidēja"
+        service_type = "Attālināti"
+        price = 20
+        steps = [
+            "Veikt attālinātu sistēmas diagnostiku, lieko fona servisu un kaitīgo failu tīrīšanu.",
+            "Atjaunināt draiverus un pārbaudīt diska brīvo vietu."
+        ]
+
+    prefill_problem = f"[AI Diagnostika: {diagnosis}] " + (f"Ierīce: {device_guess}. " if hw_lines else "") + text[:240]
+    return {
+        "diagnosis": diagnosis,
+        "severity": severity,
+        "device_guess": device_guess,
+        "hardware_summary": hw_lines[:5],
+        "service_type": service_type,
+        "estimated_price": price,
+        "steps": steps,
+        "prefill_problem": prefill_problem
     }
 
 
