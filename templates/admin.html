@@ -14,7 +14,7 @@
             <span class="pulse-dot" style="background:#f59e0b; box-shadow:0 0 12px #f59e0b;"></span>
             <div>
                 <h1>BUNKURS <span>ADMIN</span></h1>
-                <p class="brand-sub">Slepenais pasūtījumu, klientu un Seifa failu centrs</p>
+                <p class="brand-sub">Slepenais pasūtījumu, kataloga un Seifa failu centrs</p>
             </div>
         </div>
         <div class="header-tools">
@@ -24,7 +24,6 @@
     </header>
 
     <main class="container">
-        <!-- ADMINISTRATORA AUTORIZĀCIJA -->
         <section id="admin-login-box" class="card lock-box">
             <span class="badge" style="color:#f59e0b; background:rgba(245,158,11,0.16);">IEROBEŽOTA PIEEJA</span>
             <h2 style="margin-top:0.5rem;">Administratora autorizācija</h2>
@@ -39,12 +38,11 @@
             <div id="adm-login-err" class="notice sold-label"></div>
         </section>
 
-        <!-- ADMINISTRATORA VADĪBAS PANELIS -->
         <section id="admin-dashboard" class="hidden">
             <div class="vault-topbar">
                 <div>
-                    <h2>Klientu pasūtījumi, augšupielādētie faili un katalogs</h2>
-                    <p class="muted small">Reāllaika pārskats par visiem reģistrēto klientu pirkumiem, Seifa arhīviem un remontiem.</p>
+                    <h2>Klientu pasūtījumi, preču foto un Seifa faili</h2>
+                    <p class="muted small">Pievieno savus lietotos datorus un detaļas ar foto, pārvaldi cenas un redzi klientu pasūtījumus.</p>
                 </div>
                 <div class="inline-form">
                     <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
@@ -54,7 +52,7 @@
 
             <div class="kpi-row">
                 <div class="kpi-card">
-                    <span class="kpi-label">Kopējie apstiprinātie ieņēmumi</span>
+                    <span class="kpi-label">Apstiprinātie ieņēmumi</span>
                     <strong class="kpi-value" id="adm-kpi-rev">0 &euro;</strong>
                 </div>
                 <div class="kpi-card">
@@ -66,30 +64,18 @@
                     <strong class="kpi-value" id="adm-kpi-vault">0</strong>
                 </div>
                 <div class="kpi-card">
-                    <span class="kpi-label">Reģistrētie klienti</span>
-                    <strong class="kpi-value" id="adm-kpi-users">0</strong>
+                    <span class="kpi-label">Trade-in piedāvājumi</span>
+                    <strong class="kpi-value" id="adm-kpi-trade">0</strong>
                 </div>
             </div>
 
-            <!-- 1. KO KLIENTI IR PASŪTĪJUŠI -->
-            <div class="card">
-                <h3>1. Veikala pasūtījumi (Jauni un lietoti datori / detaļas)</h3>
-                <div id="adm-orders-list"></div>
-            </div>
-
-            <!-- 2. KLIENTU AUGŠUPIELĀDĒTIE FAILI & SEIFA PIEPRASĪJUMI -->
-            <div class="card">
-                <h3>2. Seifa pakalpojumi un klientu augšupielādētie faili (.RAR / .ZIP / .7z)</h3>
-                <div id="adm-vault-list"></div>
-            </div>
-
-            <!-- 3. PIEVIENOT JAUNU VAI LIETOTU PRECI + KATALOGA PĀRVALDĪBA -->
+            <!-- 1. PIEVIENOT JAUNU VAI LIETOTU PRECI AR FOTO + KATALOGA REDIĢĒŠANA -->
             <div class="two-col">
                 <div class="card">
-                    <h3>3. Pievienot preci veikalam (Jauns / Lietots)</h3>
+                    <h3>1. Pievienot preci veikalam (ar fotogrāfiju)</h3>
                     <form id="adm-add-pc-form">
                         <label>Preces nosaukums *</label>
-                        <input type="text" id="adm-pc-name" placeholder="Piem., RTX 4070 Super vai Gaming PC" required>
+                        <input type="text" id="adm-pc-name" placeholder="Piem., MSI RTX 3070 Ventus 2X 8GB" required>
 
                         <div class="inline-form">
                             <div style="flex:1;">
@@ -100,27 +86,43 @@
                                 </select>
                             </div>
                             <div style="flex:1;">
-                                <label>Stāvoklis</label>
+                                <label>Jauns / Lietots</label>
                                 <select id="adm-pc-new">
-                                    <option value="1">Jauns</option>
                                     <option value="0">Lietots (Pārbaudīts)</option>
+                                    <option value="1">Jauns</option>
                                 </select>
+                            </div>
+                        </div>
+
+                        <div class="inline-form">
+                            <div style="flex:1;">
+                                <label>Stāvokļa klase</label>
+                                <select id="adm-pc-grade">
+                                    <option value="A+ (Kā jauns)">A+ (Kā jauns)</option>
+                                    <option value="A (Ļoti labs)">A (Ļoti labs)</option>
+                                    <option value="B (Lietojuma pazīmes)">B (Lietojuma pazīmes)</option>
+                                    <option value="Jauns">Jauns iepakojumā</option>
+                                </select>
+                            </div>
+                            <div style="flex:1;">
+                                <label>Skaits noliktavā (gab.)</label>
+                                <input type="number" id="adm-pc-qty" value="1" min="1" max="99" required>
                             </div>
                         </div>
 
                         <label>Kategorija</label>
                         <select id="adm-pc-cat">
                             <option value="Spēlēm">Spēlēm</option>
+                            <option value="Komponentes">Komponentes</option>
                             <option value="Darbam">Darbam</option>
                             <option value="Darbstacija">Darbstacija</option>
-                            <option value="Komponentes">Komponentes</option>
                         </select>
 
-                        <label>Specifikācija *</label>
-                        <input type="text" id="adm-pc-specs" placeholder="CPU | GPU | RAM | SSD" required>
+                        <label>Specifikācija (atdali ar | ) *</label>
+                        <input type="text" id="adm-pc-specs" placeholder="8GB GDDR6 | FurMark max 66°C | 2x HDMI 2x DP" required>
 
-                        <label>Apraksts / Stāvoklis</label>
-                        <input type="text" id="adm-pc-cond" placeholder="Piem., Jauns iepakojumā / Svaiga termopasta">
+                        <label>Testu rezultāti / Stāvokļa apraksts</label>
+                        <input type="text" id="adm-pc-cond" placeholder="Piem., Svaiga termopasta, pārbaudīts stresa testā">
 
                         <div class="inline-form">
                             <div style="flex:1;">
@@ -132,30 +134,92 @@
                                 <input type="number" id="adm-pc-price" min="1" step="1" required>
                             </div>
                         </div>
+
+                        <label>Preces fotogrāfija (JPG, PNG, WEBP)</label>
+                        <input type="file" id="adm-pc-img" accept=".jpg,.jpeg,.png,.webp">
+
                         <button type="submit">Publicēt veikalā</button>
                     </form>
                 </div>
 
                 <div class="card">
-                    <h3>4. Esošais veikala katalogs &amp; Reģistrētie klienti</h3>
-                    <div id="adm-pcs-list" style="max-height: 290px; overflow-y: auto; margin-bottom: 1rem;"></div>
-                    <h4>Reģistrētie klienti</h4>
-                    <div id="adm-users-list" style="max-height: 200px; overflow-y: auto;"></div>
+                    <h3>2. Esošais veikala katalogs (Labot cenu / atlikumu / foto)</h3>
+                    <div id="adm-pcs-list" style="max-height: 540px; overflow-y: auto;"></div>
                 </div>
             </div>
 
-            <!-- 5. REMONTA PIETEIKUMI -->
+            <!-- 3. KO KLIENTI IR PASŪTĪJUŠI -->
             <div class="card">
-                <h3>5. Servisa remonta un diagnostikas pieteikumi</h3>
+                <h3>3. Veikala pasūtījumi (Grozs un tiešie pasūtījumi)</h3>
+                <div id="adm-orders-list"></div>
+            </div>
+
+            <!-- 4. TRADE-IN PIEDĀVĀJUMI NO KLIENTIEM -->
+            <div class="card">
+                <h3>4. Klientu piedāvātā tehnika uzpirkšanai / maiņai (Trade-in)</h3>
+                <div id="adm-trade-list"></div>
+            </div>
+
+            <!-- 5. KLIENTU AUGŠUPIELĀDĒTIE FAILI & SEIFA PIEPRASĪJUMI -->
+            <div class="card">
+                <h3>5. Seifa pakalpojumi un klientu augšupielādētie faili (.RAR / .ZIP / .7z)</h3>
+                <div id="adm-vault-list"></div>
+            </div>
+
+            <!-- 6. REMONTA PIETEIKUMI -->
+            <div class="card">
+                <h3>6. Servisa remonta pieteikumi</h3>
                 <div id="adm-repairs-list"></div>
             </div>
         </section>
     </main>
 
+    <!-- PRECES REDIĢĒŠANAS MODĀLAIS LOGS -->
+    <div id="edit-pc-modal" class="modal hidden">
+        <div class="modal-box">
+            <h3>Rediģēt preci</h3>
+            <form id="edit-pc-form">
+                <input type="hidden" id="edit-pc-id">
+                <label>Nosaukums</label>
+                <input type="text" id="edit-pc-name" required>
+                <div class="inline-form">
+                    <div style="flex:1;">
+                        <label>Cena (&euro;)</label>
+                        <input type="number" id="edit-pc-price" min="1" step="1" required>
+                    </div>
+                    <div style="flex:1;">
+                        <label>Skaits noliktavā (gab.)</label>
+                        <input type="number" id="edit-pc-qty" min="0" max="99" required>
+                    </div>
+                </div>
+                <label>Stāvokļa klase</label>
+                <select id="edit-pc-grade">
+                    <option value="A+ (Kā jauns)">A+ (Kā jauns)</option>
+                    <option value="A (Ļoti labs)">A (Ļoti labs)</option>
+                    <option value="B (Lietojuma pazīmes)">B (Lietojuma pazīmes)</option>
+                    <option value="Jauns">Jauns iepakojumā</option>
+                </select>
+                <label>Specifikācija</label>
+                <input type="text" id="edit-pc-specs" required>
+                <label>Apraksts / Testi</label>
+                <input type="text" id="edit-pc-cond">
+                <label>Garantija</label>
+                <input type="text" id="edit-pc-warr">
+                <label>Nomainīt vai pievienot fotogrāfiju (neobligāti)</label>
+                <input type="file" id="edit-pc-img" accept=".jpg,.jpeg,.png,.webp">
+                <div class="modal-actions">
+                    <button type="submit">Saglabāt izmaiņas</button>
+                    <button type="button" id="edit-pc-cancel" class="btn-outline">Atcelt</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="toast-container" class="toast-container"></div>
 
     <script>
         const $ = (s) => document.querySelector(s);
+        let adminPCsCache = [];
 
         function toast(msg, type = "success") {
             const el = document.createElement("div");
@@ -212,26 +276,47 @@
             const res = await fetch("/api/admin/overview");
             if (!res.ok) return;
             const d = await res.json();
+            adminPCsCache = d.pcs;
 
             $("#adm-kpi-rev").textContent = `${d.kpis.total_revenue.toFixed(0)} €`;
             $("#adm-kpi-orders").textContent = d.kpis.new_orders;
             $("#adm-kpi-vault").textContent = d.kpis.vault_tickets;
-            $("#adm-kpi-users").textContent = d.kpis.customers_count;
+            $("#adm-kpi-trade").textContent = d.kpis.trade_ins_count;
+
+            $("#adm-pcs-list").innerHTML = d.pcs.map((p) => `
+                <div class="service-row" style="gap:0.7rem;">
+                    <div class="inline-form" style="flex:1;">
+                        ${p.image_filename
+                            ? `<img src="/static/product_images/${p.image_filename}" alt="" style="width:52px; height:52px; object-fit:cover; border-radius:8px; border:1px solid var(--border);">`
+                            : `<div style="width:52px; height:52px; border-radius:8px; background:rgba(56,189,248,0.1); display:flex; align-items:center; justify-content:center; font-size:0.7rem; color:var(--muted);">Nav foto</div>`}
+                        <div>
+                            <strong>${p.name}</strong> — <span class="price-tag" style="font-size:0.95rem;">${p.price} &euro;</span>
+                            <div class="small muted">
+                                ${p.is_new ? "Jauns" : `Lietots (${p.grade})`} &bull; Atlikums: <strong>${p.stock_qty} gab.</strong> &bull; ${p.status === "available" ? "Pieejams" : "Pārdots"}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="inline-form">
+                        <button class="btn-outline-sm" onclick="openEditPC(${p.id})">Labot</button>
+                        <button class="btn-outline-sm" onclick="toggleSold(${p.id})">${p.status === "available" ? "Pārdots" : "Atgriezt"}</button>
+                        <button class="btn-danger-sm" onclick="deletePC(${p.id})">Dzēst</button>
+                    </div>
+                </div>
+            `).join("");
 
             $("#adm-orders-list").innerHTML = d.orders.length ? d.orders.map((o) => `
                 <div class="vault-item">
                     <div class="pc-top" style="flex-wrap:wrap;">
                         <div>
                             <strong>${o.pc_name}</strong>
-                            <span class="badge">${o.item_type}</span>
-                            <span class="badge" style="color:${o.is_new ? '#10b981' : '#f59e0b'};">${o.is_new ? 'JAUNS' : 'LIETOTS'}</span>
+                            <span class="badge">${o.delivery_method || "Saņemšana klātienē"}</span>
                             <strong class="price-tag" style="font-size:1rem; margin-left:0.4rem;">${o.pc_price} &euro;</strong>
                         </div>
                         <span class="badge">${o.status}</span>
                     </div>
                     <div class="small" style="margin-top:0.35rem;">
                         Klients: <strong>${o.customer_name}</strong> &bull; Kontakti: ${o.contact}
-                        ${o.user_email ? `&bull; Konts: <code>${o.user_email}</code>` : "&bull; Viesis"}
+                        ${o.user_email ? `&bull; Konts: <code>${o.user_email}</code>` : ""}
                         ${o.promo_code ? `&bull; Kods: <strong>${o.promo_code}</strong>` : ""}
                     </div>
                     <div class="muted small">Piezīme: ${o.note || "Nav"} &bull; ${o.created_at}</div>
@@ -241,6 +326,31 @@
                     </div>
                 </div>
             `).join("") : `<p class="muted small">Vēl nav klientu pasūtījumu.</p>`;
+
+            $("#adm-trade-list").innerHTML = d.trade_ins.length ? d.trade_ins.map((t) => `
+                <div class="vault-item">
+                    <div class="pc-top" style="flex-wrap:wrap;">
+                        <div class="inline-form">
+                            ${t.photo_filename ? `<a href="/static/product_images/${t.photo_filename}" target="_blank"><img src="/static/product_images/${t.photo_filename}" style="width:56px; height:56px; object-fit:cover; border-radius:8px;"></a>` : ""}
+                            <div>
+                                <strong>${t.item_title}</strong> &mdash; Klients vēlas: <strong class="price-tag" style="font-size:0.95rem;">${t.desired_price} &euro;</strong>
+                                <div class="small muted">Parametri: ${t.specs} (${t.condition_note || "Nav piezīmes"})</div>
+                                <div class="small">Klients: <strong>${t.customer_name}</strong> (${t.contact}) &bull; ${t.created_at}</div>
+                            </div>
+                        </div>
+                        <span class="badge">${t.status}</span>
+                    </div>
+                    <div class="inline-form" style="margin-top:0.5rem;">
+                        <select id="tr-st-${t.id}" style="max-width:160px;">
+                            <option ${t.status === "Jauns" ? "selected" : ""}>Jauns</option>
+                            <option ${t.status === "Izskatīts" ? "selected" : ""}>Izskatīts</option>
+                            <option ${t.status === "Nopirkts" ? "selected" : ""}>Nopirkts</option>
+                        </select>
+                        <input type="text" id="tr-off-${t.id}" value="${(t.admin_offer || "").replace(/"/g, "&quot;")}" placeholder="Tavs cenas piedāvājums klientam...">
+                        <button class="btn-outline-sm" onclick="saveTradeIn(${t.id})">Saglabāt</button>
+                    </div>
+                </div>
+            `).join("") : `<p class="muted small">Nav Trade-in piedāvājumu no klientiem.</p>`;
 
             $("#adm-vault-list").innerHTML = d.vault_requests.length ? d.vault_requests.map((v) => `
                 <div class="vault-item">
@@ -254,12 +364,7 @@
                     <div class="small" style="margin-top:0.35rem;">
                         Klients: <strong>${v.customer_name}</strong> (${v.customer_email} / ${v.customer_phone}) &bull; ${v.created_at}
                     </div>
-                    <div class="small" style="margin-top:0.3rem;">
-                        Fails: <strong>${v.original_filename || "Nav pievienots"}</strong>
-                        ${v.file_size ? `(${(v.file_size / 1024).toFixed(1)} KB)` : ""}
-                        &bull; Info: <code>${v.archive_info}</code>
-                    </div>
-                    ${v.file_sha256 ? `<div class="muted small">SHA-256: <code>${v.file_sha256}</code></div>` : ""}
+                    <div class="small">Fails: <strong>${v.original_filename || "Nav pievienots"}</strong> &bull; <code>${v.archive_info}</code></div>
                     <div class="muted small">Klienta komentārs: ${v.notes || "Nav"}</div>
                     <div class="inline-form" style="margin-top:0.55rem;">
                         ${v.stored_filename ? `<a href="/api/admin/uploads/${v.id}" class="btn-outline-sm" style="text-decoration:none;">&#8681; Lejupielādēt failu</a>` : ""}
@@ -273,27 +378,6 @@
                     </div>
                 </div>
             `).join("") : `<p class="muted small">Nav augšupielādētu Seifa failu.</p>`;
-
-            $("#adm-pcs-list").innerHTML = d.pcs.map((p) => `
-                <div class="service-row">
-                    <div>
-                        <strong>${p.name}</strong> (${p.price} &euro;)
-                        <span class="badge">${p.is_new ? "Jauns" : "Lietots"}</span>
-                        <span class="badge">${p.status === "available" ? "Pieejams" : "Pārdots"}</span>
-                    </div>
-                    <div class="inline-form">
-                        <button class="btn-outline-sm" onclick="toggleSold(${p.id})">${p.status === "available" ? "Pārdots" : "Atgriezt"}</button>
-                        <button class="btn-danger-sm" onclick="deletePC(${p.id})">Dzēst</button>
-                    </div>
-                </div>
-            `).join("");
-
-            $("#adm-users-list").innerHTML = d.users.map((u) => `
-                <div class="service-row small">
-                    <div><strong>${u.name}</strong> (${u.email} &bull; ${u.phone})</div>
-                    <span class="badge">${u.role}</span>
-                </div>
-            `).join("");
 
             $("#adm-repairs-list").innerHTML = d.repairs.map((r) => `
                 <div class="repair-admin-row">
@@ -318,6 +402,74 @@
             `).join("");
         }
 
+        $("#adm-add-pc-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData();
+            fd.append("name", $("#adm-pc-name").value);
+            fd.append("item_type", $("#adm-pc-type").value);
+            fd.append("is_new", $("#adm-pc-new").value);
+            fd.append("grade", $("#adm-pc-grade").value);
+            fd.append("stock_qty", $("#adm-pc-qty").value);
+            fd.append("category", $("#adm-pc-cat").value);
+            fd.append("specs", $("#adm-pc-specs").value);
+            fd.append("condition", $("#adm-pc-cond").value);
+            fd.append("warranty", $("#adm-pc-warr").value);
+            fd.append("price", $("#adm-pc-price").value);
+            if ($("#adm-pc-img").files.length > 0) {
+                fd.append("image", $("#adm-pc-img").files[0]);
+            }
+
+            const res = await fetch("/api/pcs", { method: "POST", body: fd });
+            const data = await res.json();
+            if (data.ok) {
+                e.target.reset();
+                toast("Prece ar attēlu pievienota veikalam!");
+                loadOverview();
+            } else {
+                toast(data.error || "Kļūda saglabājot preci", "error");
+            }
+        });
+
+        function openEditPC(id) {
+            const p = adminPCsCache.find((x) => x.id === id);
+            if (!p) return;
+            $("#edit-pc-id").value = p.id;
+            $("#edit-pc-name").value = p.name;
+            $("#edit-pc-price").value = p.price;
+            $("#edit-pc-qty").value = p.stock_qty;
+            $("#edit-pc-grade").value = p.grade;
+            $("#edit-pc-specs").value = p.specs;
+            $("#edit-pc-cond").value = p.condition;
+            $("#edit-pc-warr").value = p.warranty;
+            $("#edit-pc-img").value = "";
+            $("#edit-pc-modal").classList.remove("hidden");
+        }
+
+        $("#edit-pc-cancel").addEventListener("click", () => $("#edit-pc-modal").classList.add("hidden"));
+
+        $("#edit-pc-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = $("#edit-pc-id").value;
+            const fd = new FormData();
+            fd.append("name", $("#edit-pc-name").value);
+            fd.append("price", $("#edit-pc-price").value);
+            fd.append("stock_qty", $("#edit-pc-qty").value);
+            fd.append("grade", $("#edit-pc-grade").value);
+            fd.append("specs", $("#edit-pc-specs").value);
+            fd.append("condition", $("#edit-pc-cond").value);
+            fd.append("warranty", $("#edit-pc-warr").value);
+            if ($("#edit-pc-img").files.length > 0) {
+                fd.append("image", $("#edit-pc-img").files[0]);
+            }
+
+            const res = await fetch(`/api/pcs/${id}/edit`, { method: "POST", body: fd });
+            if (res.ok) {
+                $("#edit-pc-modal").classList.add("hidden");
+                toast("Preces dati atjaunināti!");
+                loadOverview();
+            }
+        });
+
         async function setOrderStatus(id, status) {
             await fetch(`/api/orders/${id}/status`, {
                 method: "POST",
@@ -325,6 +477,19 @@
                 body: JSON.stringify({ status })
             });
             toast(`Pasūtījuma statuss: ${status}`);
+            loadOverview();
+        }
+
+        async function saveTradeIn(id) {
+            await fetch(`/api/admin/trade-ins/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    status: $(`#tr-st-${id}`).value,
+                    admin_offer: $(`#tr-off-${id}`).value
+                })
+            });
+            toast("Trade-in atbilde saglabāta!");
             loadOverview();
         }
 
@@ -340,29 +505,6 @@
             toast("Seifa pieprasījums atjaunināts!");
             loadOverview();
         }
-
-        $("#adm-add-pc-form").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const res = await fetch("/api/pcs", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    name: $("#adm-pc-name").value,
-                    item_type: $("#adm-pc-type").value,
-                    is_new: $("#adm-pc-new").value,
-                    category: $("#adm-pc-cat").value,
-                    specs: $("#adm-pc-specs").value,
-                    condition: $("#adm-pc-cond").value,
-                    warranty: $("#adm-pc-warr").value,
-                    price: $("#adm-pc-price").value
-                })
-            });
-            if (res.ok) {
-                e.target.reset();
-                toast("Prece pievienota veikalam!");
-                loadOverview();
-            }
-        });
 
         async function toggleSold(id) {
             await fetch(`/api/pcs/${id}/sold`, { method: "POST" });
