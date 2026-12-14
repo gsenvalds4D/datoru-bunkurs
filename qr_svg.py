@@ -1,11 +1,12 @@
 # Autors: Guntis Šenvalds
-# ISO/IEC 18004 QR Code (Byte mode, Error Correction L, Versions 1-4) SVG ģenerators
+# ISO/IEC 18004 QR Code (Byte mode, Error Correction L, Versions 1-5) SVG ģenerators
 
 _VERSIONS = {
     1: (21, 19, 7, None),
     2: (25, 34, 10, 18),
     3: (29, 55, 15, 22),
     4: (33, 80, 20, 26),
+    5: (37, 108, 26, 30),
 }
 
 _GF_EXP = [0] * 512
@@ -47,8 +48,8 @@ def _rs_ec(data: list, ec_len: int) -> list:
 
 
 def _encode_data(raw: bytes) -> tuple:
-    ver = 4
-    for v in (1, 2, 3, 4):
+    ver = 5
+    for v in (1, 2, 3, 4, 5):
         if len(raw) + 2 <= _VERSIONS[v][1]:
             ver = v
             break
@@ -128,7 +129,6 @@ def _build_matrix(size: int, align, bits: list) -> list:
 
     set_mod(size - 8, 8, 1)
 
-    # Format info (EC Level L = 01, Mask 0 = 000 -> 0x77C4)
     fmt = 0x77C4
     fmt_bits = [(fmt >> i) & 1 for i in range(14, -1, -1)]
     coords1 = [(8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8), (7, 8), (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8)]
@@ -138,7 +138,6 @@ def _build_matrix(size: int, align, bits: list) -> list:
     for bit, (r, c) in zip(fmt_bits, coords2):
         set_mod(r, c, bit)
 
-    # Zig-zag datu izvietojums ar Mask 0 ((r + c) % 2 == 0)
     bit_idx = 0
     col = size - 1
     upward = True

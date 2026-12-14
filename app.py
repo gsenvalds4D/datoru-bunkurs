@@ -1094,6 +1094,28 @@ def export_repairs_csv():
     )
 
 
+
+
+@app.route("/api/qr")
+def api_qr_svg():
+    from flask import Response
+    raw_text = (request.args.get("text") or "").strip()
+    rel_path = (request.args.get("path") or "").strip()
+    try:
+        size = max(64, min(360, int(request.args.get("size", 164))))
+    except ValueError:
+        size = 164
+    if rel_path:
+        base = request.host_url.rstrip("/")
+        target = f"{base}/{rel_path.lstrip('/')}"
+    elif raw_text:
+        target = raw_text
+    else:
+        target = request.host_url.rstrip("/")
+    svg = generate_qr_svg(target, pixel_size=size)
+    return Response(svg, mimetype="image/svg+xml")
+
+
 if __name__ == "__main__":
     init_db()
     app.run(debug=True, port=5000)
