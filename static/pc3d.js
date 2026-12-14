@@ -1,10 +1,13 @@
 (function () {
-    let scene, camera, renderer, pcGroup, glassMesh;
+    let scene, camera, renderer, pcGroup, glassMesh, gpuMesh, cpuBlock, cpuRing;
     let fans = [];
+    let frontFanGroup = null;
+    let airflowGroup = null;
     let rgbMaterials = [];
-    let gpuMesh = null;
     let ramMeshes = [];
     let autoRotate = true;
+    let exploded = false;
+    let showAirflow = false;
     let isDragging = false;
     let prevX = 0, prevY = 0;
     let targetRotY = -0.55, targetRotX = 0.12;
@@ -15,23 +18,24 @@
         wrap.innerHTML = `
             <div class="pc3d-viewport" id="pc3d-canvas-box">
                 <div class="pc3d-hud">
-                    <span class="pc3d-pill" id="pc3d-spec-badge">3D ATX CHASSIS &bull; Velc ar peli, lai grozītu 360°</span>
+                    <span class="pc3d-pill" id="pc3d-spec-badge">3D ATX STUDIO &bull; Velc ar peli 360° &bull; Ritenītis: Zoom</span>
                     <span class="pc3d-pill" id="pc3d-score-pill">3D WebGL</span>
                 </div>
             </div>
             <div class="pc3d-controls">
                 <div class="rgb-swatches">
-                    <span class="small muted">RGB apgaismojums:</span>
+                    <span class="small muted">RGB:</span>
                     <button type="button" class="rgb-dot active" data-hex="0x38bdf8" style="background:#38bdf8;" title="Cyber Cyan"></button>
-                    <button type="button" class="rgb-dot" data-hex="0x10b981" style="background:#10b981;" title="Emerald Zaļš"></button>
-                    <button type="button" class="rgb-dot" data-hex="0xa855f7" style="background:#a855f7;" title="Ultra Violets"></button>
-                    <button type="button" class="rgb-dot" data-hex="0xf97316" style="background:#f97316;" title="Uguns Oranžs"></button>
-                    <button type="button" class="rgb-dot" data-hex="0xf8fafc" style="background:#f8fafc;" title="Ledus Balts"></button>
+                    <button type="button" class="rgb-dot" data-hex="0x10b981" style="background:#10b981;" title="Emerald"></button>
+                    <button type="button" class="rgb-dot" data-hex="0xa855f7" style="background:#a855f7;" title="Ultra Violet"></button>
+                    <button type="button" class="rgb-dot" data-hex="0xf97316" style="background:#f97316;" title="Fire Orange"></button>
+                    <button type="button" class="rgb-dot" data-hex="0xf8fafc" style="background:#f8fafc;" title="Arctic White"></button>
                 </div>
                 <div class="inline-form">
+                    <button type="button" class="btn-outline-sm" id="pc3d-explode-btn">Izjaukts skats</button>
+                    <button type="button" class="btn-outline-sm" id="pc3d-air-btn">Gaisa plūsma</button>
                     <button type="button" class="btn-outline-sm" id="pc3d-glass-btn">Noņemt stiklu</button>
-                    <button type="button" class="btn-outline-sm" id="pc3d-inside-btn">Skats iekšpusē</button>
-                    <button type="button" class="btn-outline-sm" id="pc3d-auto-btn">Auto-rotācija: ON</button>
+                    <button type="button" class="btn-outline-sm" id="pc3d-auto-btn">Rotācija: ON</button>
                 </div>
             </div>
         `;
@@ -41,17 +45,16 @@
         const mat = new THREE.MeshStandardMaterial({
             color: hex,
             emissive: hex,
-            emissiveIntensity: 1.35,
+            emissiveIntensity: 1.4,
             roughness: 0.25
         });
         rgbMaterials.push(mat);
         return mat;
     }
 
-    function createFan(x, y, z, rotY, radius) {
+    function createFan(x, y, z, radius) {
         const fanGroup = new THREE.Group();
         fanGroup.position.set(x, y, z);
-        fanGroup.rotation.y = rotY;
 
         const ring = new THREE.Mesh(
             new THREE.TorusGeometry(radius, 0.035, 12, 32),
@@ -72,14 +75,38 @@
         return fanGroup;
     }
 
+    function buildAirflowArrows() {
+        const g = new THREE.Group();
+        const coolMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+        const warmMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 });
+
+        [-0.9, 0.05, 1.0].forEach((y) => {
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 8), coolMat);
+            shaft.rotation.x = Math.PI / 2;
+            shaft.position.set(0.15, y, 2.35);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 10), coolMat);
+            tip.rotation.x = -Math.PI / 2;
+            tip.position.set(0.15, y, 1.75);
+            g.add(shaft, tip);
+        });
+
+        [0.45, 1.15].forEach((y) => {
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 8), warmMat);
+            shaft.rotation.x = Math.PI / 2;
+            shaft.position.set(-0.2, y, -2.35);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 10), warmMat);
+            tip.rotation.x = -Math.PI / 2;
+            tip.position.set(-0.2, y, -2.9);
+            g.add(shaft, tip);
+        });
+
+        g.visible = false;
+        return g;
+    }
+
     function init3D() {
         const wrap = document.getElementById("cfg-xray-wrap");
-        if (!wrap) return;
-        if (typeof THREE === "undefined") {
-            wrap.innerHTML = `<p class="muted small">3D dzinējs nav sasniedzams bez interneta pieslēguma.</p>`;
-            return;
-        }
-        if (initialized) return;
+        if (!wrap || typeof THREE === "undefined" || initialized) return;
         initialized = true;
 
         buildUI(wrap);
@@ -87,20 +114,20 @@
 
         scene = new THREE.Scene();
         camera = new THREE.PerspectiveCamera(40, Math.max(1, box.clientWidth) / 310, 0.1, 100);
-        camera.position.set(0, 0.35, 6.2);
+        camera.position.set(0, 0.35, 6.4);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.setSize(Math.max(280, box.clientWidth), 310);
         box.appendChild(renderer.domElement);
 
-        scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
         keyLight.position.set(4, 6, 5);
         scene.add(keyLight);
 
-        const rimLight = new THREE.PointLight(currentRgb, 2.2, 10);
-        rimLight.position.set(0, 0.5, 1.2);
+        const rimLight = new THREE.PointLight(currentRgb, 2.4, 12);
+        rimLight.position.set(0, 0.5, 1.5);
         scene.add(rimLight);
 
         pcGroup = new THREE.Group();
@@ -109,33 +136,20 @@
         const metalDark = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.32 });
         const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.25 });
 
-        // Korpusa rāmis (augša, apakša, aizmugure, labā siena)
         const topPanel = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 3.8), frameMat);
         topPanel.position.set(0, 1.85, 0);
-        pcGroup.add(topPanel);
-
         const bottomPanel = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 3.8), frameMat);
         bottomPanel.position.set(0, -1.85, 0);
-        pcGroup.add(bottomPanel);
-
         const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.6, 3.8), metalDark);
         backWall.position.set(-0.98, 0, 0);
-        pcGroup.add(backWall);
-
         const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(2.05, 3.6, 0.1), metalDark);
         rearPanel.position.set(0, 0, -1.85);
-        pcGroup.add(rearPanel);
-
-        // Barošanas bloka (PSU) nodalījums apakšā
         const psuShroud = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 3.65), metalDark);
         psuShroud.position.set(0, -1.42, 0);
-        pcGroup.add(psuShroud);
-
         const psuStripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 3.3), makeRgbMat(currentRgb));
         psuStripe.position.set(0.95, -1.18, 0);
-        pcGroup.add(psuStripe);
+        pcGroup.add(topPanel, bottomPanel, backWall, rearPanel, psuShroud, psuStripe);
 
-        // Mātesplate
         const mobo = new THREE.Mesh(
             new THREE.BoxGeometry(0.08, 2.2, 2.0),
             new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.5 })
@@ -143,17 +157,13 @@
         mobo.position.set(-0.86, 0.35, -0.45);
         pcGroup.add(mobo);
 
-        // CPU dzesētājs ar RGB gredzenu
-        const cpuBlock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.55, 0.55), frameMat);
+        cpuBlock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.55, 0.55), frameMat);
         cpuBlock.position.set(-0.65, 0.72, -0.55);
-        pcGroup.add(cpuBlock);
-
-        const cpuRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 12, 28), makeRgbMat(currentRgb));
+        cpuRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 12, 28), makeRgbMat(currentRgb));
         cpuRing.rotation.y = Math.PI / 2;
         cpuRing.position.set(-0.45, 0.72, -0.55);
-        pcGroup.add(cpuRing);
+        pcGroup.add(cpuBlock, cpuRing);
 
-        // 4 operatīvās atmiņas (RAM) moduļi
         for (let i = 0; i < 4; i++) {
             const stick = new THREE.Group();
             const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.04), frameMat);
@@ -165,7 +175,6 @@
             ramMeshes.push(stick);
         }
 
-        // Videokarte (GPU) ar RGB joslu un apakšējiem ventilatoriem
         gpuMesh = new THREE.Group();
         const gpuBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 2.25), frameMat);
         const gpuRgb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 2.15), makeRgbMat(currentRgb));
@@ -174,12 +183,12 @@
         gpuMesh.position.set(-0.32, -0.18, -0.25);
         pcGroup.add(gpuMesh);
 
-        // 3 priekšējie RGB ventilatori
-        pcGroup.add(createFan(0, 1.1, 1.72, 0, 0.48));
-        pcGroup.add(createFan(0, 0.05, 1.72, 0, 0.48));
-        pcGroup.add(createFan(0, -1.0, 1.72, 0, 0.48));
+        frontFanGroup = new THREE.Group();
+        frontFanGroup.add(createFan(0, 1.1, 1.72, 0.48));
+        frontFanGroup.add(createFan(0, 0.05, 1.72, 0.48));
+        frontFanGroup.add(createFan(0, -1.0, 1.72, 0.48));
+        pcGroup.add(frontFanGroup);
 
-        // Rūdītā stikla sānu panelis
         const glassMat = new THREE.MeshPhysicalMaterial({
             color: 0x93c5fd,
             transparent: true,
@@ -191,11 +200,13 @@
         glassMesh.position.set(0.98, 0, 0);
         pcGroup.add(glassMesh);
 
-        // Peles un skārienekrāna vadība
+        airflowGroup = buildAirflowArrows();
+        pcGroup.add(airflowGroup);
+
         box.addEventListener("pointerdown", (e) => {
             isDragging = true;
             autoRotate = false;
-            document.getElementById("pc3d-auto-btn").textContent = "Auto-rotācija: OFF";
+            document.getElementById("pc3d-auto-btn").textContent = "Rotācija: OFF";
             prevX = e.clientX;
             prevY = e.clientY;
         });
@@ -210,10 +221,9 @@
 
         box.addEventListener("wheel", (e) => {
             e.preventDefault();
-            camera.position.z = Math.max(3.8, Math.min(8.2, camera.position.z + e.deltaY * 0.004));
+            camera.position.z = Math.max(4.0, Math.min(8.6, camera.position.z + e.deltaY * 0.004));
         }, { passive: false });
 
-        // RGB krāsu pogas
         wrap.querySelectorAll(".rgb-dot").forEach((btn) => {
             btn.addEventListener("click", () => {
                 wrap.querySelectorAll(".rgb-dot").forEach((b) => b.classList.remove("active"));
@@ -227,25 +237,32 @@
             });
         });
 
+        document.getElementById("pc3d-explode-btn").addEventListener("click", (e) => {
+            exploded = !exploded;
+            e.target.textContent = exploded ? "Salikt korpusu" : "Izjaukts skats";
+            if (exploded) {
+                autoRotate = false;
+                document.getElementById("pc3d-auto-btn").textContent = "Rotācija: OFF";
+                targetRotY = -0.85;
+            }
+        });
+
+        document.getElementById("pc3d-air-btn").addEventListener("click", (e) => {
+            showAirflow = !showAirflow;
+            airflowGroup.visible = showAirflow;
+            e.target.textContent = showAirflow ? "Paslēpt plūsmu" : "Gaisa plūsma";
+        });
+
         document.getElementById("pc3d-glass-btn").addEventListener("click", (e) => {
             glassMesh.visible = !glassMesh.visible;
             e.target.textContent = glassMesh.visible ? "Noņemt stiklu" : "Uzlikt stiklu";
         });
 
-        document.getElementById("pc3d-inside-btn").addEventListener("click", () => {
-            autoRotate = false;
-            document.getElementById("pc3d-auto-btn").textContent = "Auto-rotācija: OFF";
-            targetRotY = -1.45;
-            targetRotX = 0.08;
-            camera.position.z = 4.6;
-        });
-
         document.getElementById("pc3d-auto-btn").addEventListener("click", (e) => {
             autoRotate = !autoRotate;
-            e.target.textContent = `Auto-rotācija: ${autoRotate ? "ON" : "OFF"}`;
+            e.target.textContent = `Rotācija: ${autoRotate ? "ON" : "OFF"}`;
         });
 
-        // Automātiska izmēra pielāgošana, kad atver konfiguratora cilni
         const ro = new ResizeObserver(() => {
             if (box.clientWidth > 0) {
                 camera.aspect = box.clientWidth / 310;
@@ -255,9 +272,33 @@
         });
         ro.observe(box);
 
+        let pulseT = 0;
         function animate() {
             requestAnimationFrame(animate);
-            fans.forEach((f) => { f.rotation.z += 0.14; });
+            pulseT += 0.06;
+            fans.forEach((f) => { f.rotation.z += 0.15; });
+
+            // Plūstoša Exploded View animācija
+            const targetGlassX = exploded ? 2.15 : 0.98;
+            const targetGpuX = exploded ? 0.55 : -0.32;
+            const targetFrontZ = exploded ? 0.85 : 0;
+            const targetCpuX = exploded ? -0.15 : -0.65;
+
+            glassMesh.position.x += (targetGlassX - glassMesh.position.x) * 0.1;
+            gpuMesh.position.x += (targetGpuX - gpuMesh.position.x) * 0.1;
+            frontFanGroup.position.z += (targetFrontZ - frontFanGroup.position.z) * 0.1;
+            cpuBlock.position.x += (targetCpuX - cpuBlock.position.x) * 0.1;
+            cpuRing.position.x = cpuBlock.position.x + 0.2;
+
+            ramMeshes.forEach((r, idx) => {
+                const tx = exploded ? (0.12 + idx * 0.08) : -0.72;
+                r.position.x += (tx - r.position.x) * 0.1;
+            });
+
+            if (showAirflow && airflowGroup) {
+                airflowGroup.position.z = Math.sin(pulseT) * 0.12;
+            }
+
             if (autoRotate) targetRotY += 0.006;
             pcGroup.rotation.y += (targetRotY - pcGroup.rotation.y) * 0.08;
             pcGroup.rotation.x += (targetRotX - pcGroup.rotation.x) * 0.08;
@@ -280,7 +321,6 @@
         }
     }
 
-    // Pārņemam X-Ray funkciju, lai app.js nepārraksta 3D audeklu
     window.renderXrayCase = function (score) {
         init3D();
         syncPartsWith3D();

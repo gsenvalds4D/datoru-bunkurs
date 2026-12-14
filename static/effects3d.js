@@ -1,5 +1,4 @@
 (function () {
-    // 1. 3D Tilt + gaismas atspīdums veikala kartītēm
     document.addEventListener("mousemove", (e) => {
         const card = e.target.closest(".pc-card, .stat-box");
         if (!card) return;
@@ -17,53 +16,84 @@
     document.addEventListener("mouseout", (e) => {
         const card = e.target.closest(".pc-card, .stat-box");
         if (!card) return;
-        if (!card.contains(e.relatedTarget)) {
-            card.style.transform = "";
-        }
+        if (!card.contains(e.relatedTarget)) card.style.transform = "";
     });
 
-    // 2. Telpisks 3D viļņu režģis sākumlapas augšdaļā
     document.addEventListener("DOMContentLoaded", () => {
         const hero = document.querySelector(".hero-strip");
-        if (!hero) return;
-        const canvas = document.createElement("canvas");
-        canvas.id = "hero-3d-canvas";
-        hero.prepend(canvas);
+        if (!hero || typeof THREE === "undefined") return;
 
-        const ctx = canvas.getContext("2d");
-        let t = 0;
+        const box = document.createElement("div");
+        box.id = "hero-3d-canvas";
+        box.style.opacity = "0.55";
+        hero.prepend(box);
 
-        function resize() {
-            canvas.width = hero.clientWidth;
-            canvas.height = hero.clientHeight;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, Math.max(1, hero.clientWidth) / Math.max(1, hero.clientHeight), 0.1, 100);
+        camera.position.set(0, 0, 7);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(hero.clientWidth, hero.clientHeight);
+        box.appendChild(renderer.domElement);
+
+        // 3D hologrāfisks procesora / datu kodols labajā pusē
+        const coreGroup = new THREE.Group();
+        coreGroup.position.set(2.4, 0, -1.2);
+        scene.add(coreGroup);
+
+        const outerGeo = new THREE.IcosahedronGeometry(1.55, 1);
+        const outerWire = new THREE.Mesh(
+            outerGeo,
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.24 })
+        );
+        const innerRing = new THREE.Mesh(
+            new THREE.TorusGeometry(1.9, 0.02, 8, 48),
+            new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.35 })
+        );
+        innerRing.rotation.x = 1.1;
+        coreGroup.add(outerWire, innerRing);
+
+        // 3D daļiņu mākonis visā platumā
+        const count = 140;
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            pos[i * 3] = (Math.random() - 0.5) * 14;
+            pos[i * 3 + 1] = (Math.random() - 0.5) * 5;
+            pos[i * 3 + 2] = (Math.random() - 0.5) * 6;
         }
-        window.addEventListener("resize", resize);
-        resize();
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const particles = new THREE.Points(
+            pGeo,
+            new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.55 })
+        );
+        scene.add(particles);
 
-        function draw() {
-            t += 0.025;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
-            ctx.lineWidth = 1;
+        let mx = 0, my = 0;
+        window.addEventListener("mousemove", (e) => {
+            mx = (e.clientX / window.innerWidth - 0.5) * 0.6;
+            my = (e.clientY / window.innerHeight - 0.5) * 0.4;
+        });
 
-            const cols = 18;
-            const rows = 7;
-            const spacingX = canvas.width / cols;
-            const spacingY = canvas.height / rows;
-
-            for (let r = 0; r <= rows; r++) {
-                ctx.beginPath();
-                for (let c = 0; c <= cols; c++) {
-                    const x = c * spacingX;
-                    const wave = Math.sin(c * 0.45 + t + r * 0.6) * 7;
-                    const y = r * spacingY + wave;
-                    if (c === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
+        window.addEventListener("resize", () => {
+            if (hero.clientWidth > 0 && hero.clientHeight > 0) {
+                camera.aspect = hero.clientWidth / hero.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(hero.clientWidth, hero.clientHeight);
             }
-            requestAnimationFrame(draw);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            outerWire.rotation.y += 0.004;
+            outerWire.rotation.x += 0.002;
+            innerRing.rotation.z -= 0.006;
+            particles.rotation.y += 0.0012;
+            coreGroup.position.x += (2.4 + mx - coreGroup.position.x) * 0.04;
+            coreGroup.position.y += (-my - coreGroup.position.y) * 0.04;
+            renderer.render(scene, camera);
         }
-        draw();
+        animate();
     });
 })();
