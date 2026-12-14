@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pasūtījuma pavadzīme #DB-ORD-{{ o.id }} — Datoru Bunkurs</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
+            margin: 0;
+            padding: 2rem 1rem;
+        }
+        .sheet {
+            max-width: 720px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 2rem;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+        }
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 1rem;
+            margin-bottom: 1.5rem;
+            gap: 1rem;
+        }
+        h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.5px; }
+        .sub { color: #475569; font-size: 0.85rem; margin-top: 0.25rem; }
+        .badge {
+            display: inline-block;
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 0.25rem 0.65rem;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+            font-size: 0.92rem;
+        }
+        .box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 0.9rem;
+        }
+        .label { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 700; margin-bottom: 0.3rem; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 1.2rem; font-size: 0.92rem; }
+        th, td { padding: 0.65rem 0.5rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        th { background: #f8fafc; color: #475569; font-size: 0.8rem; text-transform: uppercase; }
+        .total {
+            text-align: right;
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 0.5rem;
+        }
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px dashed #cbd5e1;
+            padding-top: 1rem;
+            margin-top: 1.5rem;
+            font-size: 0.82rem;
+            color: #475569;
+        }
+        .actions { text-align: center; margin-top: 1.2rem; }
+        button {
+            background: #0284c7;
+            color: #fff;
+            border: none;
+            padding: 0.65rem 1.25rem;
+            border-radius: 8px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .sheet { box-shadow: none; border: none; }
+            .actions { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="sheet">
+        <div class="top">
+            <div>
+                <h1>DATORU BUNKURS &mdash; PASŪTĪJUMA PAVADZĪME</h1>
+                <div class="sub">Jaunu un pārbaudītu lietotu datoru veikals &amp; servisa darbnīca</div>
+            </div>
+            <div style="text-align:right;">
+                <span class="badge">PASŪTĪJUMS #DB-ORD-{{ o.id }}</span>
+                <div class="sub" style="margin-top:0.35rem;">Datums: {{ o.created_at }}</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="box">
+                <div class="label">Pircējs</div>
+                <strong>{{ o.customer_name }}</strong><br>
+                Kontakti: {{ o.contact }}<br>
+                Statuss: <strong>{{ o.status }}</strong>
+            </div>
+            <div class="box">
+                <div class="label">Piegāde &amp; Apmaksa</div>
+                Piegādes veids: <strong>{{ o.delivery_method }}</strong><br>
+                Apmaksas veids: <strong>{{ o.payment_method }}</strong><br>
+                {% if o.note %}Piezīme: {{ o.note }}{% endif %}
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Prece / Komplektācija</th>
+                    <th>Skaits</th>
+                    <th style="text-align:right;">Summa</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if items %}
+                    {% for it in items %}
+                    <tr>
+                        <td>{{ it.name }} ({{ 'Jauns' if it.is_new else 'Lietots  Pārbaudīts' }})</td>
+                        <td>{{ it.qty }} gab.</td>
+                        <td style="text-align:right;">{{ "%.2f"|format(it.price * it.qty) }} &euro;</td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td>{{ o.pc_name }}</td>
+                        <td>1 gab.</td>
+                        <td style="text-align:right;">{{ "%.2f"|format(o.final_price) }} &euro;</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+
+        {% if o.promo_code %}
+        <div style="text-align:right; font-size:0.88rem; color:#059669;">Piemērots atlaižu kods: <strong>{{ o.promo_code }}</strong></div>
+        {% endif %}
+        <div class="total">Kopā apmaksai: {{ "%.2f"|format(o.final_price) }} &euro;</div>
+
+        <div class="footer">
+            <div>
+                <strong>Garantijas apliecinājums:</strong><br>
+                Visas lietotās preces ir izgājušas 45 min stresa testu darbnīcā.<br>
+                Jautājumiem: info@datorubunkurs.lv &bull; Tālr. 20002026
+            </div>
+            <div>{{ qr_svg | safe }}</div>
+        </div>
+    </div>
+
+    <div class="actions">
+        <button onclick="window.print()">Drukāt vai saglabāt kā PDF</button>
+    </div>
+</body>
+</html>
