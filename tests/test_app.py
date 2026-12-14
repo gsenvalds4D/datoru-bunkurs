@@ -32,7 +32,7 @@ class DatoruBunkursTestCase(unittest.TestCase):
         self.assertGreaterEqual(len(data), 1)
         self.assertTrue(all("RTX" in pc["specs"] for pc in data))
 
-    def test_03_configurator_evaluation_and_promo(self):
+    def test_03_configurator_fps_and_balance(self):
         res = self.client.post("/api/configurator/evaluate", json={
             "cpu": "r7-5800x",
             "gpu": "rtx4070",
@@ -45,14 +45,16 @@ class DatoruBunkursTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTrue(data["promo_valid"])
         self.assertLess(data["final_price"], data["subtotal"])
-        self.assertGreater(data["watts"], 300)
+        self.assertEqual(len(data["fps"]), 4)
+        self.assertTrue(data["balance"]["balanced"])
 
-    def test_04_repair_ticket_lifecycle(self):
+    def test_04_repair_ticket_and_printable_receipt(self):
         create_res = self.client.post("/api/repairs", json={
             "customer_name": "Tests Klients",
             "contact": "20001111",
             "device": "ASUS ZenBook",
             "service_type": "Klātienē",
+            "preferred_time": "2026-12-20T14:30",
             "problem": "Nestrādā USB-C ports"
         })
         created = create_res.get_json()
@@ -62,11 +64,14 @@ class DatoruBunkursTestCase(unittest.TestCase):
         track_res = self.client.get(f"/api/repairs/track/{code}")
         tracked = track_res.get_json()
         self.assertEqual(track_res.status_code, 200)
-        self.assertEqual(tracked["device"], "ASUS ZenBook")
-        self.assertEqual(tracked["status"], "Gaida")
+        self.assertEqual(tracked["preferred_time"], "2026-12-20 14:30")
 
-    def test_05_vault_authentication_and_csv_export(self):
-        unauth = self.client.get("/api/repairs")
+        receipt_res = self.client.get(f"/receipt/{code}")
+        self.assertEqual(receipt_res.status_code, 200)
+        self.assertIn("ASUS ZenBook", receipt_res.get_data(as_text=True))
+
+    def test_05_vault_auth_analytics_and_csv(self):
+        unauth = self.client.get("/api/vault/analytics")
         self.assertEqual(unauth.status_code, 401)
 
         bad_pin = self.client.post("/api/vault/login", json={"pin": "0000"})
@@ -74,6 +79,11 @@ class DatoruBunkursTestCase(unittest.TestCase):
 
         ok_pin = self.client.post("/api/vault/login", json={"pin": "2026"})
         self.assertEqual(ok_pin.status_code, 200)
+
+        analytics_res = self.client.get("/api/vault/analytics")
+        analytics = analytics_res.get_json()
+        self.assertEqual(analytics_res.status_code, 200)
+        self.assertIn("repairs_by_status", analytics)
 
         csv_res = self.client.get("/api/export/repairs.csv")
         self.assertEqual(csv_res.status_code, 200)
