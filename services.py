@@ -50,6 +50,42 @@ def apply_promo(amount: float, code: str):
     }
 
 
+def _calculate_fps_and_balance(cpu: dict, gpu: dict, ram: dict):
+    ram_bonus = 1.04 if ram["score"] >= 90 else 1.0
+    cs2_fps = round(((cpu["score"] * 1.75) + (gpu["score"] * 1.45)) * ram_bonus)
+    fortnite_fps = round(((cpu["score"] * 0.72) + (gpu["score"] * 1.25)) * ram_bonus)
+    gtav_fps = round(((cpu["score"] * 0.65) + (gpu["score"] * 1.15)) * ram_bonus)
+    cyberpunk_fps = round(((cpu["score"] * 0.35) + (gpu["score"] * 0.76)) * ram_bonus)
+
+    gap = gpu["score"] - cpu["score"]
+    if gap >= 14:
+        bottleneck_pct = min(22, round(gap * 0.65))
+        balance_label = f"CPU ierobežo GPU par ~{bottleneck_pct}% (ieteicams Ryzen 7 / Core i7)"
+        balanced = False
+    elif gap <= -16:
+        bottleneck_pct = min(18, round(abs(gap) * 0.55))
+        balance_label = f"Procesors ir jaudīgāks par GPU (~{bottleneck_pct}% rezerve nākotnei)"
+        balanced = True
+    else:
+        bottleneck_pct = max(2, abs(gap) // 3)
+        balance_label = f"Ideāls CPU un GPU līdzsvars (novirze tikai ~{bottleneck_pct}%)"
+        balanced = True
+
+    return {
+        "fps": [
+            {"game": "Counter-Strike 2 (1080p High)", "fps": cs2_fps},
+            {"game": "Fortnite (1080p Epic)", "fps": fortnite_fps},
+            {"game": "GTA V (1080p Ultra)", "fps": gtav_fps},
+            {"game": "Cyberpunk 2077 (1080p High)", "fps": cyberpunk_fps}
+        ],
+        "balance": {
+            "balanced": balanced,
+            "bottleneck_pct": bottleneck_pct,
+            "label": balance_label
+        }
+    }
+
+
 def evaluate_custom_build(selection: dict):
     cpu = next((x for x in PC_PARTS["cpu"] if x["id"] == selection.get("cpu")), PC_PARTS["cpu"][0])
     gpu = next((x for x in PC_PARTS["gpu"] if x["id"] == selection.get("gpu")), PC_PARTS["gpu"][0])
@@ -76,6 +112,7 @@ def evaluate_custom_build(selection: dict):
     if gpu["id"] == "rtx4070" and cpu["id"] == "i5-12400f":
         warnings.append("Spēcīgai RTX 4070 videokartei vēlams Ryzen 7 vai Core i7 procesors.")
 
+    perf = _calculate_fps_and_balance(cpu, gpu, ram)
     summary = f"{cpu['name']} | {gpu['name']} | {ram['name']} | {storage['name']} | {psu_case['name']}"
     return {
         "subtotal": subtotal,
@@ -86,6 +123,8 @@ def evaluate_custom_build(selection: dict):
         "psu_watts": psu_limit,
         "score": avg_score,
         "tier": tier,
+        "fps": perf["fps"],
+        "balance": perf["balance"],
         "warnings": warnings,
         "summary": summary
     }
@@ -94,11 +133,11 @@ def evaluate_custom_build(selection: dict):
 def generate_repairs_csv(rows):
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
-    writer.writerow(["Kods", "Klients", "Kontakts", "Ierīce", "Veids", "Problēma", "Statuss", "Cena (EUR)", "Meistara piezīme", "Datums"])
+    writer.writerow(["Kods", "Klients", "Kontakts", "Ierīce", "Veids", "Problēma", "Statuss", "Cena (EUR)", "Vizītes laiks", "Meistara piezīme", "Reģistrēts"])
     for r in rows:
         writer.writerow([
             r["code"], r["customer_name"], r["contact"], r["device"],
             r["service_type"], r["problem"], r["status"], r["price"],
-            r.get("tech_note", ""), r["created_at"]
+            r.get("preferred_time", ""), r.get("tech_note", ""), r["created_at"]
         ])
     return output.getvalue().encode("utf-8-sig")

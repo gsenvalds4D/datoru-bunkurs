@@ -56,6 +56,7 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'Gaida',
             price REAL NOT NULL DEFAULT 0,
             tech_note TEXT DEFAULT '',
+            preferred_time TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
     """)
@@ -98,7 +99,8 @@ def init_db():
         "ALTER TABLE orders ADD COLUMN custom_title TEXT DEFAULT ''",
         "ALTER TABLE orders ADD COLUMN promo_code TEXT DEFAULT ''",
         "ALTER TABLE orders ADD COLUMN final_price REAL DEFAULT 0",
-        "ALTER TABLE repairs ADD COLUMN tech_note TEXT DEFAULT ''"
+        "ALTER TABLE repairs ADD COLUMN tech_note TEXT DEFAULT ''",
+        "ALTER TABLE repairs ADD COLUMN preferred_time TEXT DEFAULT ''"
     ]
     for sql in migrations:
         try:
@@ -125,12 +127,12 @@ def init_db():
     if cur.fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         sample_repairs = [
-            ("DB-1001", "Jānis B.", "29111222", "ASUS ROG Strix", "Klātienē", "Pārkarst spēlēs, jāmaina termopasta un jātīra", "Gatavs", 35, "Nomainīta MX-6 termopasta, iztīrīti radiatori. Temperatūra nokrita par 18°C.", now),
-            ("DB-1002", "Laura K.", "laura@example.lv", "HP Pavilion 15", "Attālināti", "Lēna darbība un draiveru kļūdas pēc atjauninājuma", "Procesā", 20, "Notiek sistēmas failu pārbaude un lieko fona procesu atslēgšana.", now),
-            ("DB-1003", "Mārtiņš V.", "26445566", "Lenovo Legion 5", "Klātienē", "Nepieciešama papildu 1TB NVMe SSD uzstādīšana un Windows migrācija", "Gaida", 25, "Gaida meistara apskati darbnīcā.", now)
+            ("DB-1001", "Jānis B.", "29111222", "ASUS ROG Strix", "Klātienē", "Pārkarst spēlēs, jāmaina termopasta un jātīra", "Gatavs", 35, "Nomainīta MX-6 termopasta, iztīrīti radiatori. Temperatūra nokrita par 18°C.", "2026-12-12 14:00", now),
+            ("DB-1002", "Laura K.", "laura@example.lv", "HP Pavilion 15", "Attālināti", "Lēna darbība un draiveru kļūdas pēc atjauninājuma", "Procesā", 20, "Notiek sistēmas failu pārbaude un lieko fona procesu atslēgšana.", "2026-12-14 10:30", now),
+            ("DB-1003", "Mārtiņš V.", "26445566", "Lenovo Legion 5", "Klātienē", "Nepieciešama papildu 1TB NVMe SSD uzstādīšana un Windows migrācija", "Gaida", 25, "Gaida meistara apskati darbnīcā.", "2026-12-15 16:00", now)
         ]
         cur.executemany(
-            "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             sample_repairs
         )
 
