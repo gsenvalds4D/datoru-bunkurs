@@ -81,20 +81,20 @@ kbd {
     max-width: 1180px; margin: 0 auto; display: flex; justify-content: space-between;
     align-items: center; flex-wrap: wrap; gap: 1.5rem;
 }
-.hero-copy { max-width: 650px; }
-.hero-copy h2 { font-size: 1.46rem; margin: 0.45rem 0; color: #ffffff; }
+.hero-copy { max-width: 610px; }
+.hero-copy h2 { font-size: 1.44rem; margin: 0.45rem 0; color: #ffffff; }
 .hero-copy .muted { color: #cbd5e1; }
 .status-pill {
     display: inline-block; background: rgba(16, 185, 129, 0.16); color: #34d399;
     border: 1px solid rgba(16, 185, 129, 0.35); padding: 0.22rem 0.7rem; border-radius: 999px; font-size: 0.79rem; font-weight: 600;
 }
-.hero-stats { display: flex; gap: 0.85rem; flex-wrap: wrap; }
+.hero-stats { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 .stat-box {
     background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px;
-    padding: 0.82rem 1.1rem; min-width: 128px; text-align: center;
+    padding: 0.8rem 1rem; min-width: 116px; text-align: center;
 }
-.stat-num { display: block; font-size: 1.32rem; font-weight: 800; color: #38bdf8; }
-.stat-label { font-size: 0.77rem; color: #cbd5e1; }
+.stat-num { display: block; font-size: 1.28rem; font-weight: 800; color: #38bdf8; }
+.stat-label { font-size: 0.75rem; color: #cbd5e1; }
 
 .container { max-width: 1180px; margin: 1.75rem auto 5rem; padding: 0 1.25rem; }
 .section-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.4rem; }
@@ -116,6 +116,10 @@ kbd {
     background: var(--bg-card); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 14px;
     padding: 1.4rem; margin-bottom: 1.25rem; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
 }
+.ai-opt-banner { border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(135deg, var(--bg-card), rgba(2, 132, 199, 0.08)); }
+.xray-box { background: #070d19; border: 1px solid #1e293b; border-radius: 12px; padding: 0.75rem; margin-top: 0.5rem; overflow: hidden; }
+.diag-card { background: var(--bg-sub); border: 1px solid var(--border); border-left: 4px solid #f59e0b; border-radius: 10px; padding: 1rem; margin-top: 0.9rem; display: grid; gap: 0.55rem; }
+
 .pc-card { display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.2s, border-color 0.2s; margin-bottom: 0; }
 .pc-card:hover { transform: translateY(-4px); border-color: var(--accent-light); }
 .review-card { margin-bottom: 0; }

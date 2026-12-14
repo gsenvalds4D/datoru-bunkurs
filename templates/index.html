@@ -21,7 +21,7 @@
         <nav class="nav-tabs">
             <button class="nav-btn active" data-tab="store">Datoru veikals</button>
             <button class="nav-btn" data-tab="builder">PC Konfigurators</button>
-            <button class="nav-btn" data-tab="repair">Remonts &amp; Attālināti</button>
+            <button class="nav-btn" data-tab="repair">Remonts &amp; Diagnostika</button>
             <button class="nav-btn" data-tab="calc">Kalkulators</button>
             <button class="nav-btn" data-tab="reviews">Atsauksmes</button>
             <button class="nav-btn vault-tab" data-tab="vault">Meistara Seifs</button>
@@ -39,9 +39,9 @@
     <section class="hero-strip">
         <div class="hero-inner">
             <div class="hero-copy">
-                <span class="status-pill">&#9679; Darbnīca tiešsaistē &bull; Katram datoram stresa testa sertifikāts</span>
-                <h2>Pārbaudīta datortehnika ar garantiju, individuāla komplektēšana un AI diagnostika</h2>
-                <p class="muted">Izvēlies datoru pēc budžeta, apskati laboratorijas stresa testa rezultātus vai saliec savu sistēmu ar 1080p / 1440p FPS prognozi.</p>
+                <span class="status-pill" id="live-bench-pill">&#9679; Darbnīca tiešsaistē &bull; Ielādē rindas statusu...</span>
+                <h2>Pārbaudīta datortehnika ar garantiju, AI komplektēšana un BSOD diagnostika</h2>
+                <p class="muted">Katram datoram ir laboratorijas stresa testa sertifikāts ar QR kodu, bet remonta sadaļā vari automātiski analizēt Windows kļūdas.</p>
             </div>
             <div class="hero-stats">
                 <div class="stat-box">
@@ -51,6 +51,10 @@
                 <div class="stat-box">
                     <span class="stat-num" id="stat-repairs">—</span>
                     <span class="stat-label">Pabeigti remonti</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-num" id="stat-wait">~1.5 h</span>
+                    <span class="stat-label">Darbnīcas rinda</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-num" id="stat-rating">5.0 </span>
@@ -66,7 +70,7 @@
             <div class="section-head">
                 <div>
                     <h2>Pārbaudīti datori un komplektācijas</h2>
-                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai atver laboratorijas stresa testa sertifikātu.</p>
+                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai atver laboratorijas stresa testa sertifikātu ar QR kodu.</p>
                 </div>
                 <div class="filters">
                     <input type="text" id="pc-search" placeholder="Meklēt CPU, GPU, RAM (piem., RTX, Ryzen)...">
@@ -87,33 +91,63 @@
             <div id="pc-grid" class="grid"></div>
         </section>
 
-        <!-- 2. INTERAKTĪVAIS PC KONFIGURATORS -->
+        <!-- 2. INTERAKTĪVAIS PC KONFIGURATORS + AI OPTIMIZĒTĀJS + X-RAY -->
         <section id="tab-builder" class="tab-section hidden">
+            <div class="card ai-opt-banner">
+                <div class="pc-top" style="flex-wrap:wrap;">
+                    <div>
+                        <span class="badge">AI Budžeta Optimizētājs</span>
+                        <h3 style="margin-top:0.35rem;">Automātiski piemeklēt labāko komplektāciju tavā budžetā</h3>
+                    </div>
+                    <div class="inline-form" style="flex:1; min-width:300px;">
+                        <div style="flex:1; min-width:160px;">
+                            <div class="pc-top small"><span>Budžets:</span><strong id="opt-budget-val">850 &euro;</strong></div>
+                            <input type="range" id="opt-budget" min="550" max="1500" step="25" value="850" style="margin:0;">
+                        </div>
+                        <select id="opt-goal" style="max-width:210px;">
+                            <option value="gaming">Mērķis: Maksimāls FPS spēlēs</option>
+                            <option value="qhd">Mērķis: 1440p QHD Ultra</option>
+                            <option value="workstation">Mērķis: Darbstacija / Montāža</option>
+                        </select>
+                        <button id="opt-run-btn" type="button">Optimizēt PC</button>
+                    </div>
+                </div>
+                <div id="opt-reason" class="muted small" style="margin-top:0.4rem;"></div>
+            </div>
+
             <div class="two-col">
-                <div class="card">
-                    <h2>Saliec savu individuālo datoru</h2>
-                    <p class="muted small">Sistēma aprēķina barošanas bloka slodzi, CPU/GPU līdzsvaru un prognozēto FPS (35 &euro; salikšana iekļauta).</p>
+                <div>
+                    <div class="card">
+                        <h2>Komponenšu izvēle</h2>
+                        <p class="muted small">Salikšana darbnīcā (35 &euro;) un 24 mēnešu garantija ir iekļauta cenā.</p>
 
-                    <label>Procesors (CPU)</label>
-                    <select id="cfg-cpu"></select>
+                        <label>Procesors (CPU)</label>
+                        <select id="cfg-cpu"></select>
 
-                    <label>Videokarte (GPU)</label>
-                    <select id="cfg-gpu"></select>
+                        <label>Videokarte (GPU)</label>
+                        <select id="cfg-gpu"></select>
 
-                    <label>Operatīvā atmiņa (RAM)</label>
-                    <select id="cfg-ram"></select>
+                        <label>Operatīvā atmiņa (RAM)</label>
+                        <select id="cfg-ram"></select>
 
-                    <label>Datu nesējs (SSD / HDD)</label>
-                    <select id="cfg-storage"></select>
+                        <label>Datu nesējs (SSD / HDD)</label>
+                        <select id="cfg-storage"></select>
 
-                    <label>Barošanas bloks (PSU) un korpuss</label>
-                    <select id="cfg-psu"></select>
+                        <label>Barošanas bloks (PSU) un korpuss</label>
+                        <select id="cfg-psu"></select>
 
-                    <label>Atlaižu kods (piem., BUNKURS10 vai SKOLA15)</label>
-                    <input type="text" id="cfg-promo" placeholder="Ievadi atlaižu kodu...">
+                        <label>Atlaižu kods (piem., BUNKURS10 vai SKOLA15)</label>
+                        <input type="text" id="cfg-promo" placeholder="Ievadi atlaižu kodu...">
 
-                    <div class="inline-form" style="margin-top: 0.5rem;">
-                        <button id="cfg-save-btn" class="btn-outline" type="button">Saglabāt komplektāciju pārlūkā</button>
+                        <div class="inline-form" style="margin-top: 0.5rem;">
+                            <button id="cfg-save-btn" class="btn-outline" type="button">Saglabāt komplektāciju pārlūkā</button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Interaktīvā korpusa shēma (X-Ray)</h3>
+                        <p class="muted small">Reāllaika komponenšu izvietojums un gaisa plūsmas vizualizācija.</p>
+                        <div id="cfg-xray-wrap" class="xray-box"></div>
                     </div>
                 </div>
 
@@ -169,8 +203,32 @@
             </div>
         </section>
 
-        <!-- 3. REMONTS & ATTĀLINĀTĀ PALĪDZĪBA -->
+        <!-- 3. REMONTS & AUTOMĀTISKĀ BSOD DIAGNOSTIKA -->
         <section id="tab-repair" class="tab-section hidden">
+            <div class="card">
+                <div class="pc-top" style="flex-wrap:wrap;">
+                    <div>
+                        <span class="badge">AI Kļūdu &amp; Systeminfo Analizators</span>
+                        <h3 style="margin-top:0.35rem;">Automātiskā Windows BSOD un aparatūras diagnostika</h3>
+                    </div>
+                    <a href="/api/diagnostics/script.ps1" class="btn-outline-sm" style="text-decoration:none;">&#8681; Lejupielādēt bunkurs_scan.ps1</a>
+                </div>
+                <p class="muted small">Iekopē Windows zilā ekrāna (BSOD) kļūdu, <code>systeminfo</code> izvadi vai augšupielādē <code>bunkurs_diagnostika.txt</code> failu:</p>
+
+                <div class="inline-form" style="margin:0.5rem 0;">
+                    <button type="button" class="btn-outline-sm diag-sample" data-sample="Stop code: VIDEO_TDR_FAILURE (nvlddmkm.sys)&#10;Modelis: ASUS TUF Gaming F15&#10;GPU: NVIDIA RTX 3060">Paraugs: BSOD GPU</button>
+                    <button type="button" class="btn-outline-sm diag-sample" data-sample="Stop code: MEMORY_MANAGEMENT (0x0000001A)&#10;Modelis: Lenovo IdeaPad 5&#10;RAM: 16 GB DDR4">Paraugs: BSOD RAM</button>
+                    <label class="btn-outline-sm" style="margin:0; cursor:pointer;">
+                        Ielādēt .txt / .log failu
+                        <input type="file" id="diag-file-input" accept=".txt,.log" class="hidden">
+                    </label>
+                </div>
+
+                <textarea id="diag-input" rows="3" placeholder="Iekopē kļūdas kodu (piem., CRITICAL_PROCESS_DIED) vai systeminfo atskaiti..."></textarea>
+                <button id="diag-analyze-btn" type="button">Analizēt kļūmi ar AI</button>
+                <div id="diag-output"></div>
+            </div>
+
             <div class="two-col">
                 <div class="card">
                     <h3>Pieteikt remontu vai attālināto palīdzību</h3>
@@ -204,7 +262,7 @@
 
                 <div>
                     <div class="card">
-                        <h3>Pārbaudīt remonta statusu un kvīti</h3>
+                        <h3>Pārbaudīt remonta statusu un QR kvīti</h3>
                         <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu progresu un pieņemšanas aktu.</p>
                         <div class="inline-form">
                             <input type="text" id="track-code" placeholder="Ievadi kodu (piem., DB-1001)">

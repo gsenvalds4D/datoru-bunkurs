@@ -81,8 +81,8 @@ function renderCmdResults(query) {
     const q = query.trim().toLowerCase();
     const items = [
         { label: "Sadaļa: Datoru veikals", tag: "Navigācija", act: () => switchTab("store") },
-        { label: "Sadaļa: PC Konfigurators (1080p / 1440p FPS)", tag: "Rīks", act: () => switchTab("builder") },
-        { label: "Sadaļa: Remonts & Attālinātā palīdzība", tag: "Serviss", act: () => switchTab("repair") },
+        { label: "Sadaļa: PC Konfigurators + AI Budžeta Optimizētājs", tag: "Rīks", act: () => switchTab("builder") },
+        { label: "Sadaļa: Windows BSOD & Systeminfo Diagnostika", tag: "AI Lab", act: () => switchTab("repair") },
         { label: "Sadaļa: Meistara Seifs (PIN 2026)", tag: "Admin", act: () => switchTab("vault") },
         { label: "Atvērt Bunkurs AI asistentu", tag: "AI", act: () => { $("#ai-panel").classList.remove("hidden"); $("#ai-input").focus(); } }
     ];
@@ -226,11 +226,18 @@ async function sendAIMessage(message) {
 }
 
 async function loadStats() {
-    const res = await fetch("/api/stats");
-    const stats = await res.json();
+    const [statsRes, liveRes] = await Promise.all([
+        fetch("/api/stats"),
+        fetch("/api/workshop/live")
+    ]);
+    const stats = await statsRes.json();
+    const live = await liveRes.json();
+
     $("#stat-pcs").textContent = stats.available_pcs;
     $("#stat-repairs").textContent = `${stats.completed_repairs}+`;
+    $("#stat-wait").textContent = `~${live.est_wait_hours} h`;
     $("#stat-rating").textContent = `${Number(stats.avg_rating).toFixed(1)} `;
+    $("#live-bench-pill").innerHTML = `&#9679; ${live.status_text} &bull; Procesā: ${live.in_progress}, rindā: ${live.waiting}`;
 }
 
 // Datoru veikals + Salīdzināšana + Sertifikāti
@@ -388,7 +395,76 @@ $("#reserve-submit").addEventListener("click", async () => {
     }
 });
 
-// Interaktīvais PC konfigurators + SVG PSU mērītājs + 1080p/1440p FPS joslas
+// Interaktīvais PC konfigurators + AI Budžeta Optimizētājs + X-Ray korpuss
+$("#opt-budget").addEventListener("input", (e) => {
+    $("#opt-budget-val").textContent = `${e.target.value} €`;
+});
+
+$("#opt-run-btn").addEventListener("click", async () => {
+    const res = await fetch("/api/configurator/optimize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            budget: Number($("#opt-budget").value),
+            goal: $("#opt-goal").value,
+            promo_code: $("#cfg-promo").value
+        })
+    });
+    const data = await res.json();
+    if (data.selection) {
+        $("#cfg-cpu").value = data.selection.cpu;
+        $("#cfg-gpu").value = data.selection.gpu;
+        $("#cfg-ram").value = data.selection.ram;
+        $("#cfg-storage").value = data.selection.storage;
+        $("#cfg-psu").value = data.selection.psu_case;
+        $("#opt-reason").textContent = data.reason;
+        evaluateConfigurator();
+        showToast("AI piemeklēja optimālo komplektāciju!", "success");
+    }
+});
+
+function renderXrayCase(selection, score) {
+    const glow = score >= 88 ? "#a855f7" : (score >= 78 ? "#10b981" : "#38bdf8");
+    const cpuLabel = $("#cfg-cpu").selectedOptions[0]?.text.split("(")[0].trim() || "CPU";
+    const gpuLabel = $("#cfg-gpu").selectedOptions[0]?.text.split(" ").slice(1, 4).join(" ") || "GPU";
+    const ramLabel = $("#cfg-ram").selectedOptions[0]?.text.split(" ")[0] || "RAM";
+    const ssdLabel = $("#cfg-storage").selectedOptions[0]?.text.split(" ")[0] || "SSD";
+    const psuLabel = $("#cfg-psu").selectedOptions[0]?.text.split(" ")[0] || "PSU";
+
+    $("#cfg-xray-wrap").innerHTML = `
+        <svg viewBox="0 0 380 210" width="100%" height="195" aria-label="Datora korpusa shēma">
+            <rect x="14" y="12" width="352" height="186" rx="12" fill="#0b1324" stroke="${glow}" stroke-width="2"/>
+            <!-- Priekšējie ventilatori un gaisa plūsma -->
+            <rect x="24" y="26" width="16" height="44" rx="4" fill="#1e293b" stroke="${glow}" stroke-width="1.2"/>
+            <rect x="24" y="80" width="16" height="44" rx="4" fill="#1e293b" stroke="${glow}" stroke-width="1.2"/>
+            <path d="M46 48 L72 48 M46 102 L72 102" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2"/>
+            <!-- Mātesplate -->
+            <rect x="82" y="24" width="210" height="122" rx="8" fill="#111c33" stroke="#334155" stroke-width="1.5"/>
+            <!-- CPU Cooler -->
+            <rect x="128" y="38" width="54" height="46" rx="8" fill="#0f172a" stroke="${glow}" stroke-width="2"/>
+            <circle cx="155" cy="61" r="14" fill="none" stroke="${glow}" stroke-width="1.5" stroke-dasharray="4 2"/>
+            <text x="155" y="64" text-anchor="middle" fill="#f8fafc" font-size="8" font-weight="700">CPU</text>
+            <text x="155" y="96" text-anchor="middle" fill="#94a3b8" font-size="8.5">${cpuLabel}</text>
+            <!-- RAM moduļi -->
+            <rect x="196" y="36" width="8" height="48" rx="2" fill="${glow}"/>
+            <rect x="208" y="36" width="8" height="48" rx="2" fill="${glow}"/>
+            <text x="206" y="96" text-anchor="middle" fill="#94a3b8" font-size="8.5">${ramLabel}</text>
+            <!-- NVMe SSD -->
+            <rect x="230" y="68" width="48" height="14" rx="3" fill="#1e293b" stroke="#10b981"/>
+            <text x="254" y="78" text-anchor="middle" fill="#34d399" font-size="7.5" font-weight="700">${ssdLabel}</text>
+            <!-- Videokarte (GPU) -->
+            <rect x="96" y="106" width="184" height="28" rx="6" fill="#0f172a" stroke="${glow}" stroke-width="2"/>
+            <circle cx="132" cy="120" r="8" fill="none" stroke="${glow}" stroke-width="1.4"/>
+            <circle cx="164" cy="120" r="8" fill="none" stroke="${glow}" stroke-width="1.4"/>
+            <text x="226" y="123" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="700">${gpuLabel}</text>
+            <!-- Barošanas bloks (PSU) -->
+            <rect x="24" y="156" width="120" height="32" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
+            <text x="84" y="176" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="700">PSU ${psuLabel}</text>
+            <text x="255" y="176" text-anchor="middle" fill="#64748b" font-size="8.5">AIRFLOW CHASSIS &bull; USB-C</text>
+        </svg>
+    `;
+}
+
 $$(".res-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
         $$(".res-btn").forEach((b) => b.classList.remove("active"));
@@ -483,6 +559,7 @@ async function evaluateConfigurator() {
 
     renderPsuGauge(data.watts, data.psu_watts);
     renderFpsBars(data.fps);
+    renderXrayCase(payload, data.score);
 
     if (data.balance) {
         $("#cfg-balance").innerHTML = `<span class="${data.balance.balanced ? "warranty-tag" : "sold-label"}">&#9881; ${data.balance.label}</span>`;
@@ -563,6 +640,66 @@ $("#cfg-order-btn").addEventListener("click", () => {
     openReserve(null, "", latestBuild.subtotal, `Individuāls PC: ${latestBuild.summary}`, $("#cfg-promo").value);
 });
 
+// Automātiskā BSOD un systeminfo diagnostika
+$$(".diag-sample").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        $("#diag-input").value = btn.dataset.sample;
+        $("#diag-analyze-btn").click();
+    });
+});
+
+$("#diag-file-input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        $("#diag-input").value = ev.target.result;
+        $("#diag-analyze-btn").click();
+    };
+    reader.readAsText(file);
+});
+
+$("#diag-analyze-btn").addEventListener("click", async () => {
+    const text = $("#diag-input").value.trim();
+    if (!text) {
+        showToast("Iekopē kļūdas kodu vai systeminfo atskaiti.", "error");
+        return;
+    }
+    const res = await fetch("/api/diagnostics/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+    });
+    const d = await res.json();
+    if (d.error) {
+        showToast(d.error, "error");
+        return;
+    }
+    $("#diag-output").innerHTML = `
+        <div class="diag-card">
+            <div class="pc-top">
+                <strong>&#9888; ${d.diagnosis}</strong>
+                <span class="badge">Kritiskums: ${d.severity}</span>
+            </div>
+            ${d.hardware_summary.length ? `<div class="muted small">Atpazītie dzelži: ${d.hardware_summary.join(" &bull; ")}</div>` : ""}
+            <div class="small">Ieteicamais risinājums (${d.service_type}, ~<strong>${d.estimated_price} &euro;</strong>):</div>
+            <ul class="small" style="padding-left:1.2rem;">
+                ${d.steps.map((s) => `<li>${s}</li>`).join("")}
+            </ul>
+            <div>
+                <button type="button" id="diag-prefill-btn" class="btn-outline-sm">Pārvērst par remonta pieteikumu &rarr;</button>
+            </div>
+        </div>
+    `;
+    $("#diag-prefill-btn").addEventListener("click", () => {
+        $("#rep-device").value = d.device_guess;
+        $("#rep-type").value = d.service_type;
+        $("#rep-problem").value = d.prefill_problem;
+        $("#rep-name").focus();
+        showToast("Diagnostikas dati pārnesti uz pieteikuma formu!", "success");
+    });
+});
+
 // Pakalpojumi & Kalkulators
 async function loadServices() {
     const res = await fetch("/api/services");
@@ -600,7 +737,7 @@ function recalc() {
     $("#calc-time").textContent = `${mins} min`;
 }
 
-// Remonta pieteikums & Statusa pārbaude + Pieņemšanas akts
+// Remonta pieteikums & Statusa pārbaude + QR Pieņemšanas akts
 $("#repair-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
@@ -623,11 +760,12 @@ $("#repair-form").addEventListener("submit", async (e) => {
                 <div>Pieteikums pieņemts! Tavs izsekošanas kods: <strong>${data.code}</strong></div>
                 <div class="inline-form">
                     <button type="button" class="btn-outline-sm" onclick="copyText('${data.code}', 'Kods ${data.code}')">Kopēt kodu</button>
-                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt pieņemšanas aktu (PDF)</a>
+                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt QR kvīti / aktu (PDF)</a>
                 </div>
             </div>`;
         $("#track-code").value = data.code;
         e.target.reset();
+        loadStats();
         showToast(`Remonta pieteikums ${data.code} izveidots!`, "success");
     } else {
         $("#repair-result").textContent = data.error;
@@ -647,7 +785,7 @@ $("#track-btn").addEventListener("click", async () => {
             <div class="track-card">
                 <div class="pc-top">
                     <strong>${data.code} &mdash; ${data.device} (${data.service_type})</strong>
-                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Kvīts / Akts</a>
+                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">QR Kvīts / Akts</a>
                 </div>
                 <div class="step-bar">
                     <span class="step ${step >= 1 ? "done" : ""}">1. Pieņemts</span>
@@ -942,7 +1080,7 @@ async function loadAdminRepairs() {
             <div style="flex: 1;">
                 <div class="pc-top">
                     <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
-                    <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt aktu</a>
+                    <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt QR aktu</a>
                 </div>
                 <div class="small">${r.device} [${r.service_type}]: ${r.problem} ${r.preferred_time ? `(Laiks: ${r.preferred_time})` : ""}</div>
                 <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" placeholder="Meistara atzīme klientam..." style="margin-top: 0.4rem;">
