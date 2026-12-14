@@ -56,7 +56,7 @@ def _encode_data(raw: bytes) -> tuple:
     size, data_cap, ec_len, align = _VERSIONS[ver]
     payload = raw[: data_cap - 2]
 
-    bits = [0, 1, 0, 0]  # Byte mode
+    bits = [0, 1, 0, 0]
     for b in range(7, -1, -1):
         bits.append((len(payload) >> b) & 1)
     for byte in payload:

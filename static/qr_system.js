@@ -61,9 +61,23 @@
         }
     }
 
+    const header = document.querySelector("header, nav");
+    if (header && !document.getElementById("nav-qr-btn")) {
+        const btn = document.createElement("button");
+        btn.id = "nav-qr-btn";
+        btn.type = "button";
+        btn.textContent = "QR Kods";
+        btn.style.cssText = "margin-left:0.5rem;padding:0.45rem 0.85rem;border-radius:10px;border:1px solid #38bdf8;background:rgba(56,189,248,0.16);color:#38bdf8;font-weight:700;cursor:pointer;font-size:0.85rem;";
+        btn.addEventListener("click", () => {
+            const target = document.getElementById("db-qr-hub");
+            if (target) target.scrollIntoView({ behavior: "smooth" });
+        });
+        header.appendChild(btn);
+    }
+
     const hub = document.createElement("section");
     hub.id = "db-qr-hub";
-    hub.style.cssText = "max-width:1160px;margin:2rem auto;padding:1.5rem;border-radius:16px;background:linear-gradient(145deg,rgba(15,23,42,0.94),rgba(30,41,59,0.88));border:1px solid rgba(56,189,248,0.28);color:#e2e8f0;box-shadow:0 16px 40px rgba(2,6,23,0.45);";
+    hub.style.cssText = "max-width:1160px;margin:2rem auto;padding:1.5rem;border-radius:16px;background:linear-gradient(145deg,rgba(15,23,42,0.96),rgba(30,41,59,0.92));border:1px solid rgba(56,189,248,0.35);color:#e2e8f0;box-shadow:0 16px 40px rgba(2,6,23,0.5);position:relative;z-index:5;";
     hub.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1.25rem;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:0.85rem;">
             <div>
@@ -128,7 +142,7 @@
         </div>
     `;
 
-    const footer = document.getElementById("author-footer");
+    const footer = document.querySelector("footer");
     if (footer && footer.parentNode) {
         footer.parentNode.insertBefore(hub, footer);
     } else {
