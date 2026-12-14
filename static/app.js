@@ -5,6 +5,7 @@ let allPCsCache = [];
 let compareIds = [];
 let latestBuild = null;
 let selectedRes = "1080";
+let currentUser = null;
 
 function showToast(message, type = "info") {
     const container = $("#toast-container");
@@ -41,15 +42,216 @@ function switchTab(target) {
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
     $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
     $(`#tab-${target}`).classList.remove("hidden");
-    if (target === "vault") checkVault();
     if (target === "reviews") loadReviews();
+    if (target === "account") refreshCustomerProfile();
+    if (target === "vault") loadVaultServices();
 }
 
 $$(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-// Komandu palete (Ctrl + K)
+// -------------------- KLIENTU REĢISTRĀCIJA & AUTORIZĀCIJA --------------------
+
+function openAuthModal(mode = "login") {
+    $("#auth-modal").classList.remove("hidden");
+    $("#auth-modal-err").textContent = "";
+    const isLogin = mode === "login";
+    $("#auth-tab-login").classList.toggle("active", isLogin);
+    $("#auth-tab-reg").classList.toggle("active", !isLogin);
+    $("#login-form").classList.toggle("hidden", !isLogin);
+    $("#register-form").classList.toggle("hidden", isLogin);
+}
+
+$("#auth-header-btn").addEventListener("click", () => {
+    if (currentUser) {
+        switchTab("account");
+    } else {
+        openAuthModal("login");
+    }
+});
+
+$("#auth-close-btn").addEventListener("click", () => $("#auth-modal").classList.add("hidden"));
+$("#auth-tab-login").addEventListener("click", () => openAuthModal("login"));
+$("#auth-tab-reg").addEventListener("click", () => openAuthModal("register"));
+
+$("#login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            email: $("#login-email").value,
+            password: $("#login-pass").value
+        })
+    });
+    const data = await res.json();
+    if (data.ok) {
+        $("#auth-modal").classList.add("hidden");
+        $("#login-pass").value = "";
+        showToast(`Sveiks atpakaļ, ${data.user.name}!`, "success");
+        await refreshCustomerProfile();
+    } else {
+        $("#auth-modal-err").textContent = data.error;
+    }
+});
+
+$("#register-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            name: $("#reg-name").value,
+            email: $("#reg-email").value,
+            phone: $("#reg-phone").value,
+            password: $("#reg-pass").value
+        })
+    });
+    const data = await res.json();
+    if (data.ok) {
+        $("#auth-modal").classList.add("hidden");
+        $("#reg-pass").value = "";
+        showToast(`Konts izveidots! Laipni lūgts, ${data.user.name}!`, "success");
+        await refreshCustomerProfile();
+    } else {
+        $("#auth-modal-err").textContent = data.error;
+    }
+});
+
+$("#acc-logout-btn").addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    currentUser = null;
+    showToast("Tu esi izrakstījies no konta.");
+    await refreshCustomerProfile();
+});
+
+async function refreshCustomerProfile() {
+    const res = await fetch("/api/auth/me");
+    const data = await res.json();
+
+    if (!data.authenticated) {
+        currentUser = null;
+        $("#auth-header-btn").textContent = "Ielogoties / Reģistrēties";
+        $("#nav-account-btn").textContent = "Mans profils";
+        $("#account-logged-out").classList.remove("hidden");
+        $("#account-logged-in").classList.add("hidden");
+        $("#vault-guest-warn").classList.remove("hidden");
+        return;
+    }
+
+    currentUser = data.user;
+    $("#auth-header-btn").textContent = ` ${currentUser.name}`;
+    $("#nav-account-btn").textContent = `Profils (${currentUser.name.split(" ")[0]})`;
+    $("#vault-guest-warn").classList.add("hidden");
+
+    // Automātiski aizpilda klienta laukus remonta formā
+    if (!$("#rep-name").value) $("#rep-name").value = currentUser.name;
+    if (!$("#rep-contact").value) $("#rep-contact").value = `${currentUser.phone} (${currentUser.email})`;
+
+    $("#account-logged-out").classList.add("hidden");
+    $("#account-logged-in").classList.remove("hidden");
+    $("#acc-name").textContent = currentUser.name;
+    $("#acc-meta").textContent = `E-pasts: ${currentUser.email}  Telefons: ${currentUser.phone}  Reģistrēts: ${currentUser.created_at}`;
+
+    $("#acc-orders-list").innerHTML = data.orders.length ? data.orders.map((o) => `
+        <div class="vault-item">
+            <div class="pc-top">
+                <strong>${o.item_name}</strong>
+                <span class="badge">${o.status}</span>
+            </div>
+            <div class="small muted">
+                Veids: ${o.item_type} (${o.is_new ? "Jauns" : "Lietots"}) &bull; Cena: <strong>${o.final_price || 0} &euro;</strong> &bull; ${o.created_at}
+            </div>
+        </div>
+    `).join("") : `<p class="muted small">Tev vēl nav neviena veikala pasūtījuma.</p>`;
+
+    $("#acc-vault-list").innerHTML = data.vault_requests.length ? data.vault_requests.map((v) => `
+        <div class="vault-item">
+            <div class="pc-top">
+                <strong>${v.ticket_code} — ${v.service_name}</strong>
+                <span class="badge">${v.status}</span>
+            </div>
+            <div class="small muted">Fails: <strong>${v.original_filename || "Nav"}</strong> (${v.archive_info})</div>
+            <div class="small" style="margin-top:0.35rem;">Speciālista atbilde: <em>${v.admin_reply || "Gaida apstrādi"}</em></div>
+        </div>
+    `).join("") : `<p class="muted small">Nav augšupielādētu Seifa failu.</p>`;
+
+    $("#acc-repairs-list").innerHTML = data.repairs.length ? data.repairs.map((r) => `
+        <div class="service-row">
+            <div>
+                <strong>${r.code} — ${r.device}</strong> (${r.service_type})
+                <div class="muted small">${r.problem} &bull; Piezīme: ${r.tech_note}</div>
+            </div>
+            <div class="inline-form">
+                <span class="badge">${r.status}</span>
+                <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">QR Kvīts</a>
+            </div>
+        </div>
+    `).join("") : `<p class="muted small">Nav reģistrētu remonta pieteikumu.</p>`;
+}
+
+// -------------------- SEIFS & DATU ATGŪŠANAS PAKALPOJUMI --------------------
+
+async function loadVaultServices() {
+    const res = await fetch("/api/vault/services");
+    const services = await res.json();
+
+    $("#vault-srv-select").innerHTML = services.map((s) => `
+        <option value="${s.id}">${s.name} (${s.price} €  ~${s.eta})</option>
+    `).join("");
+
+    $("#vault-services-list").innerHTML = services.map((s) => `
+        <div class="service-row">
+            <div>
+                <strong>${s.name}</strong>
+                <div class="muted small">${s.desc}</div>
+                <div class="small" style="color:var(--accent-light);">Paredzamais laiks: ${s.eta}</div>
+            </div>
+            <span class="price-tag">${s.price} &euro;</span>
+        </div>
+    `).join("");
+}
+
+$("#vault-upload-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser) {
+        openAuthModal("login");
+        showToast("Vispirms ielogojies savā klienta kontā!", "error");
+        return;
+    }
+
+    const fd = new FormData();
+    fd.append("service_id", $("#vault-srv-select").value);
+    fd.append("notes", $("#vault-notes").value);
+    const fileInput = $("#vault-file-input");
+    if (fileInput.files.length > 0) {
+        fd.append("archive_file", fileInput.files[0]);
+    }
+
+    const res = await fetch("/api/vault/requests", {
+        method: "POST",
+        body: fd
+    });
+    const data = await res.json();
+    if (data.ok) {
+        $("#vault-upload-result").innerHTML = `
+            <div class="track-card">
+                <div><strong>Pieprasījums ${data.ticket_code} reģistrēts Seifā!</strong></div>
+                <div class="small">Faila analīze: <code>${data.archive_info}</code></div>
+                ${data.file_sha256 ? `<div class="muted small">SHA-256: <code>${data.file_sha256}</code></div>` : ""}
+                <div class="small">Statusam un speciālista atbildei vari sekot sadaļā <strong>Mans profils</strong>.</div>
+            </div>`;
+        e.target.reset();
+        showToast(`Fails augšupielādēts! Kods: ${data.ticket_code}`, "success");
+        refreshCustomerProfile();
+    } else {
+        showToast(data.error || "Kļūda augšupielādējot failu", "error");
+    }
+});
+
+// -------------------- KOMANDU PALETE (CTRL + K) --------------------
+
 function openCmdPalette() {
     $("#cmd-modal").classList.remove("hidden");
     $("#cmd-input").value = "";
@@ -72,6 +274,7 @@ document.addEventListener("keydown", (e) => {
         closeCmdPalette();
         $("#reserve-modal").classList.add("hidden");
         $("#compare-modal").classList.add("hidden");
+        $("#auth-modal").classList.add("hidden");
     }
 });
 
@@ -80,17 +283,17 @@ $("#cmd-input").addEventListener("input", (e) => renderCmdResults(e.target.value
 function renderCmdResults(query) {
     const q = query.trim().toLowerCase();
     const items = [
-        { label: "Sadaļa: Datoru veikals", tag: "Navigācija", act: () => switchTab("store") },
-        { label: "Sadaļa: PC Konfigurators + AI Budžeta Optimizētājs", tag: "Rīks", act: () => switchTab("builder") },
-        { label: "Sadaļa: Windows BSOD & Systeminfo Diagnostika", tag: "AI Lab", act: () => switchTab("repair") },
-        { label: "Sadaļa: Meistara Seifs (PIN 2026)", tag: "Admin", act: () => switchTab("vault") },
-        { label: "Atvērt Bunkurs AI asistentu", tag: "AI", act: () => { $("#ai-panel").classList.remove("hidden"); $("#ai-input").focus(); } }
+        { label: "Veikals: Jauni un lietoti datori un detaļas", tag: "Veikals", act: () => switchTab("store") },
+        { label: "PC Konfigurators + AI Budžeta Optimizētājs", tag: "Rīks", act: () => switchTab("builder") },
+        { label: "Windows BSOD & Systeminfo Diagnostika", tag: "Serviss", act: () => switchTab("repair") },
+        { label: "Seifs & Datu atgūšana (.RAR / .ZIP augšupielāde)", tag: "Seifs", act: () => switchTab("vault") },
+        { label: "Mans klienta profils & pasūtījumi", tag: "Konts", act: () => switchTab("account") }
     ];
 
     allPCsCache.forEach((pc) => {
         items.push({
-            label: `${pc.name} (${pc.price} €) — Stresa testa sertifikāts`,
-            tag: pc.category,
+            label: `${pc.name} (${pc.price} €) — ${pc.is_new ? "Jauns" : "Lietots"}`,
+            tag: pc.item_type,
             act: () => window.open(`/certificate/${pc.id}`, "_blank")
         });
     });
@@ -125,15 +328,14 @@ function renderCmdResults(query) {
     });
 }
 
-// Bunkurs AI Asistents
+// -------------------- BUNKURS AI ASISTENTS --------------------
+
 $("#ai-fab").addEventListener("click", () => {
     $("#ai-panel").classList.toggle("hidden");
     $("#ai-input").focus();
 });
 
-$("#ai-close").addEventListener("click", () => {
-    $("#ai-panel").classList.add("hidden");
-});
+$("#ai-close").addEventListener("click", () => $("#ai-panel").classList.add("hidden"));
 
 $$(".ai-chip").forEach((chip) => {
     chip.addEventListener("click", () => sendAIMessage(chip.dataset.q));
@@ -182,7 +384,7 @@ async function sendAIMessage(message) {
                     </div>
                     <div class="muted" style="font-size: 0.76rem; margin: 0.25rem 0;">${c.specs}</div>
                     <div class="inline-form">
-                        <button type="button" class="btn-outline-sm" onclick="openReserve(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${c.price})">Rezervēt</button>
+                        <button type="button" class="btn-outline-sm" onclick="openReserve(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${c.price})">Pasūtīt</button>
                         <a href="/certificate/${c.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Sertifikāts</a>
                     </div>
                 </div>
@@ -199,18 +401,14 @@ async function sendAIMessage(message) {
                 b.className = "btn-outline-sm";
                 b.textContent = act.label;
                 b.addEventListener("click", () => {
-                    if (act.type === "tab") {
-                        switchTab(act.tab);
-                    } else if (act.type === "url") {
-                        window.open(act.url, "_blank");
-                    } else if (act.type === "copy") {
-                        copyText(act.text, "Teksts");
-                    } else if (act.type === "prefill_repair") {
+                    if (act.type === "tab") switchTab(act.tab);
+                    else if (act.type === "url") window.open(act.url, "_blank");
+                    else if (act.type === "copy") copyText(act.text, "Teksts");
+                    else if (act.type === "prefill_repair") {
                         switchTab("repair");
                         $("#rep-type").value = act.service_type || "Klātienē";
                         $("#rep-problem").value = act.problem || "";
                         $("#rep-name").focus();
-                        showToast("Remonta forma sagatavota!");
                     }
                 });
                 actionsWrap.appendChild(b);
@@ -240,42 +438,52 @@ async function loadStats() {
     $("#live-bench-pill").innerHTML = `&#9679; ${live.status_text} &bull; Procesā: ${live.in_progress}, rindā: ${live.waiting}`;
 }
 
-// Datoru veikals + Salīdzināšana + Sertifikāti
+// -------------------- VEIKALS (JAUNS / LIETOTS, DATORI / DETAĻAS) --------------------
+
 async function loadPCs() {
     const q = encodeURIComponent($("#pc-search").value);
+    const itemType = encodeURIComponent($("#pc-type-filter").value);
+    const cond = encodeURIComponent($("#pc-cond-filter").value);
     const cat = encodeURIComponent($("#pc-category").value);
     const sort = encodeURIComponent($("#pc-sort").value);
-    const res = await fetch(`/api/pcs?q=${q}&category=${cat}&sort=${sort}`);
+    const res = await fetch(`/api/pcs?q=${q}&item_type=${itemType}&condition=${cond}&category=${cat}&sort=${sort}`);
     const pcs = await res.json();
     allPCsCache = pcs;
 
     const grid = $("#pc-grid");
     if (!pcs.length) {
-        grid.innerHTML = `<p class="muted">Pēc izvēlētajiem kritērijiem datori netika atrasti.</p>`;
+        grid.innerHTML = `<p class="muted">Pēc izvēlētajiem filtriem preces netika atrastas.</p>`;
         return;
     }
 
     grid.innerHTML = pcs.map((pc) => {
         const specTags = pc.specs.split("|").map((s) => `<span class="spec-chip">${s.trim()}</span>`).join("");
         const isCompared = compareIds.includes(pc.id);
+        const condBadge = pc.is_new
+            ? `<span class="badge" style="background:rgba(16,185,129,0.18); color:#10b981;">JAUNS</span>`
+            : `<span class="badge" style="background:rgba(245,158,11,0.18); color:#f59e0b;">LIETOTS</span>`;
         return `
         <article class="card pc-card ${pc.status === "sold" ? "sold-card" : ""}">
             <div>
-                <div class="pc-top">
-                    <span class="badge">${pc.category}</span>
+                <div class="pc-top" style="flex-wrap:wrap;">
+                    <div class="inline-form">
+                        ${condBadge}
+                        <span class="badge">${pc.item_type || "Dators"}</span>
+                        <span class="badge">${pc.category}</span>
+                    </div>
                     <span class="price">${Number(pc.price).toFixed(0)} &euro;</span>
                 </div>
-                <h3>${pc.name}</h3>
+                <h3 style="margin-top:0.5rem;">${pc.name}</h3>
                 <div class="spec-chips">${specTags}</div>
                 <p class="muted small">${pc.condition}</p>
                 <p class="warranty-tag">&#10003; ${pc.warranty || "12 mēnešu garantija"}</p>
             </div>
             <div class="pc-footer pc-top">
                 ${pc.status === "available"
-                    ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Rezervēt</button>`
+                    ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Pasūtīt</button>`
                     : `<span class="sold-label">PĀRDOTS</span>`}
                 <div class="inline-form">
-                    <a href="/certificate/${pc.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;" title="Atvērt laboratorijas stresa testa sertifikātu">Sertifikāts</a>
+                    <a href="/certificate/${pc.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Sertifikāts</a>
                     <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">
                         ${isCompared ? "" : "+ Salīdzināt"}
                     </button>
@@ -290,7 +498,7 @@ function toggleCompare(id) {
         compareIds = compareIds.filter((x) => x !== id);
     } else {
         if (compareIds.length >= 3) {
-            showToast("Vienlaicīgi var salīdzināt līdz 3 datoriem.", "error");
+            showToast("Vienlaicīgi var salīdzināt līdz 3 precēm.", "error");
             return;
         }
         compareIds.push(id);
@@ -305,10 +513,7 @@ function renderCompareBar() {
         bar.classList.add("hidden");
         return;
     }
-    const names = compareIds
-        .map((id) => allPCsCache.find((p) => p.id === id)?.name)
-        .filter(Boolean)
-        .join(" vs ");
+    const names = compareIds.map((id) => allPCsCache.find((p) => p.id === id)?.name).filter(Boolean).join(" vs ");
     bar.classList.remove("hidden");
     bar.innerHTML = `
         <span>Salīdzināšanai izvēlēti (${compareIds.length}/3): <strong>${names}</strong></span>
@@ -327,7 +532,7 @@ function clearCompare() {
 function openCompareModal() {
     const selected = compareIds.map((id) => allPCsCache.find((p) => p.id === id)).filter(Boolean);
     if (selected.length < 2) {
-        showToast("Izvēlies vismaz 2 datorus salīdzināšanai.", "error");
+        showToast("Izvēlies vismaz 2 preces salīdzināšanai.", "error");
         return;
     }
     $("#compare-table-wrap").innerHTML = `
@@ -339,10 +544,10 @@ function openCompareModal() {
                 </tr>
             </thead>
             <tbody>
-                <tr><td>Kategorija</td>${selected.map((p) => `<td><span class="badge">${p.category}</span></td>`).join("")}</tr>
+                <tr><td>Stāvoklis</td>${selected.map((p) => `<td>${p.is_new ? "Jauns" : "Lietots"}</td>`).join("")}</tr>
+                <tr><td>Veids</td>${selected.map((p) => `<td>${p.item_type}</td>`).join("")}</tr>
                 <tr><td>Cena</td>${selected.map((p) => `<td><strong class="price-tag">${p.price} &euro;</strong></td>`).join("")}</tr>
-                <tr><td>Komponentes</td>${selected.map((p) => `<td>${p.specs}</td>`).join("")}</tr>
-                <tr><td>Stresa tests</td>${selected.map((p) => `<td><a href="/certificate/${p.id}" target="_blank">Apskatīt sertifikātu</a></td>`).join("")}</tr>
+                <tr><td>Specifikācija</td>${selected.map((p) => `<td>${p.specs}</td>`).join("")}</tr>
                 <tr><td>Garantija</td>${selected.map((p) => `<td>${p.warranty}</td>`).join("")}</tr>
             </tbody>
         </table>`;
@@ -351,6 +556,8 @@ function openCompareModal() {
 
 $("#compare-close").addEventListener("click", () => $("#compare-modal").classList.add("hidden"));
 $("#pc-search").addEventListener("input", loadPCs);
+$("#pc-type-filter").addEventListener("change", loadPCs);
+$("#pc-cond-filter").addEventListener("change", loadPCs);
 $("#pc-category").addEventListener("change", loadPCs);
 $("#pc-sort").addEventListener("change", loadPCs);
 
@@ -359,7 +566,11 @@ function openReserve(id, name, price, customTitle = "", promoCode = "") {
     $("#reserve-custom-title").value = customTitle;
     $("#reserve-base-price").value = price;
     $("#ord-promo").value = promoCode;
-    $("#reserve-pc-title").textContent = `Rezervēt: ${customTitle || name} (${price} €)`;
+    if (currentUser) {
+        $("#ord-name").value = currentUser.name;
+        $("#ord-contact").value = `${currentUser.phone} (${currentUser.email})`;
+    }
+    $("#reserve-pc-title").textContent = `Pasūtīt: ${customTitle || name} (${price} €)`;
     $("#reserve-modal").classList.remove("hidden");
 }
 
@@ -383,19 +594,19 @@ $("#reserve-submit").addEventListener("click", async () => {
     const data = await res.json();
     if (data.ok) {
         $("#reserve-modal").classList.add("hidden");
-        $("#ord-name").value = "";
-        $("#ord-contact").value = "";
         $("#ord-note").value = "";
         const msg = data.discount_applied
-            ? `Rezervācija pieņemta ar atlaidi! Gala cena: ${data.final_price} €`
-            : "Rezervācija nosūtīta! Meistars ar tevi sazināsies.";
+            ? `Pasūtījums pieņemts ar atlaidi! Gala cena: ${data.final_price} €`
+            : "Pasūtījums reģistrēts! Administrators to redzēs vadības panelī.";
         showToast(msg, "success");
+        if (currentUser) refreshCustomerProfile();
     } else {
         showToast(data.error || "Kļūda saglabājot pasūtījumu", "error");
     }
 });
 
-// Interaktīvais PC konfigurators + AI Budžeta Optimizētājs + X-Ray korpuss
+// -------------------- PC KONFIGURATORS + X-RAY --------------------
+
 $("#opt-budget").addEventListener("input", (e) => {
     $("#opt-budget-val").textContent = `${e.target.value} €`;
 });
@@ -423,7 +634,7 @@ $("#opt-run-btn").addEventListener("click", async () => {
     }
 });
 
-function renderXrayCase(selection, score) {
+function renderXrayCase(score) {
     const glow = score >= 88 ? "#a855f7" : (score >= 78 ? "#10b981" : "#38bdf8");
     const cpuLabel = $("#cfg-cpu").selectedOptions[0]?.text.split("(")[0].trim() || "CPU";
     const gpuLabel = $("#cfg-gpu").selectedOptions[0]?.text.split(" ").slice(1, 4).join(" ") || "GPU";
@@ -434,30 +645,23 @@ function renderXrayCase(selection, score) {
     $("#cfg-xray-wrap").innerHTML = `
         <svg viewBox="0 0 380 210" width="100%" height="195" aria-label="Datora korpusa shēma">
             <rect x="14" y="12" width="352" height="186" rx="12" fill="#0b1324" stroke="${glow}" stroke-width="2"/>
-            <!-- Priekšējie ventilatori un gaisa plūsma -->
             <rect x="24" y="26" width="16" height="44" rx="4" fill="#1e293b" stroke="${glow}" stroke-width="1.2"/>
             <rect x="24" y="80" width="16" height="44" rx="4" fill="#1e293b" stroke="${glow}" stroke-width="1.2"/>
             <path d="M46 48 L72 48 M46 102 L72 102" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2"/>
-            <!-- Mātesplate -->
             <rect x="82" y="24" width="210" height="122" rx="8" fill="#111c33" stroke="#334155" stroke-width="1.5"/>
-            <!-- CPU Cooler -->
             <rect x="128" y="38" width="54" height="46" rx="8" fill="#0f172a" stroke="${glow}" stroke-width="2"/>
             <circle cx="155" cy="61" r="14" fill="none" stroke="${glow}" stroke-width="1.5" stroke-dasharray="4 2"/>
             <text x="155" y="64" text-anchor="middle" fill="#f8fafc" font-size="8" font-weight="700">CPU</text>
             <text x="155" y="96" text-anchor="middle" fill="#94a3b8" font-size="8.5">${cpuLabel}</text>
-            <!-- RAM moduļi -->
             <rect x="196" y="36" width="8" height="48" rx="2" fill="${glow}"/>
             <rect x="208" y="36" width="8" height="48" rx="2" fill="${glow}"/>
             <text x="206" y="96" text-anchor="middle" fill="#94a3b8" font-size="8.5">${ramLabel}</text>
-            <!-- NVMe SSD -->
             <rect x="230" y="68" width="48" height="14" rx="3" fill="#1e293b" stroke="#10b981"/>
             <text x="254" y="78" text-anchor="middle" fill="#34d399" font-size="7.5" font-weight="700">${ssdLabel}</text>
-            <!-- Videokarte (GPU) -->
             <rect x="96" y="106" width="184" height="28" rx="6" fill="#0f172a" stroke="${glow}" stroke-width="2"/>
             <circle cx="132" cy="120" r="8" fill="none" stroke="${glow}" stroke-width="1.4"/>
             <circle cx="164" cy="120" r="8" fill="none" stroke="${glow}" stroke-width="1.4"/>
             <text x="226" y="123" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="700">${gpuLabel}</text>
-            <!-- Barošanas bloks (PSU) -->
             <rect x="24" y="156" width="120" height="32" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
             <text x="84" y="176" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="700">PSU ${psuLabel}</text>
             <text x="255" y="176" text-anchor="middle" fill="#64748b" font-size="8.5">AIRFLOW CHASSIS &bull; USB-C</text>
@@ -465,9 +669,9 @@ function renderXrayCase(selection, score) {
     `;
 }
 
-$$(".res-btn").forEach((btn) => {
+$$(".res-btn[data-res]").forEach((btn) => {
     btn.addEventListener("click", () => {
-        $$(".res-btn").forEach((b) => b.classList.remove("active"));
+        $$(".res-btn[data-res]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         selectedRes = btn.dataset.res;
         if (latestBuild) renderFpsBars(latestBuild.fps);
@@ -559,7 +763,7 @@ async function evaluateConfigurator() {
 
     renderPsuGauge(data.watts, data.psu_watts);
     renderFpsBars(data.fps);
-    renderXrayCase(payload, data.score);
+    renderXrayCase(data.score);
 
     if (data.balance) {
         $("#cfg-balance").innerHTML = `<span class="${data.balance.balanced ? "warranty-tag" : "sold-label"}">&#9881; ${data.balance.label}</span>`;
@@ -640,7 +844,8 @@ $("#cfg-order-btn").addEventListener("click", () => {
     openReserve(null, "", latestBuild.subtotal, `Individuāls PC: ${latestBuild.summary}`, $("#cfg-promo").value);
 });
 
-// Automātiskā BSOD un systeminfo diagnostika
+// -------------------- BSOD DIAGNOSTIKA & REMONTS --------------------
+
 $$(".diag-sample").forEach((btn) => {
     btn.addEventListener("click", () => {
         $("#diag-input").value = btn.dataset.sample;
@@ -700,7 +905,6 @@ $("#diag-analyze-btn").addEventListener("click", async () => {
     });
 });
 
-// Pakalpojumi & Kalkulators
 async function loadServices() {
     const res = await fetch("/api/services");
     const services = await res.json();
@@ -737,7 +941,6 @@ function recalc() {
     $("#calc-time").textContent = `${mins} min`;
 }
 
-// Remonta pieteikums & Statusa pārbaude + QR Pieņemšanas akts
 $("#repair-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
@@ -766,6 +969,7 @@ $("#repair-form").addEventListener("submit", async (e) => {
         $("#track-code").value = data.code;
         e.target.reset();
         loadStats();
+        if (currentUser) refreshCustomerProfile();
         showToast(`Remonta pieteikums ${data.code} izveidots!`, "success");
     } else {
         $("#repair-result").textContent = data.error;
@@ -793,13 +997,13 @@ $("#track-btn").addEventListener("click", async () => {
                     <span class="step ${step >= 3 ? "done" : ""}">3. Gatavs</span>
                 </div>
                 <div>Statuss: <span class="badge">${data.status}</span> &bull; Aprēķinātā cena: <strong>${data.price} &euro;</strong></div>
-                ${data.preferred_time ? `<div class="muted small">Pieteiktais laiks: ${data.preferred_time}</div>` : ""}
                 <div class="muted small">Meistara atzīme: ${data.tech_note || "Nav piezīmju"}</div>
             </div>`;
     }
 });
 
-// Klientu atsauksmes
+// -------------------- KLIENTU ATSAUKSMES --------------------
+
 async function loadReviews() {
     const res = await fetch("/api/reviews");
     const reviews = await res.json();
@@ -840,283 +1044,11 @@ $("#review-form").addEventListener("submit", async (e) => {
     }
 });
 
-// Meistara Seifs
-async function checkVault() {
-    const res = await fetch("/api/vault/status");
-    const data = await res.json();
-    if (data.unlocked) {
-        $("#vault-locked").classList.add("hidden");
-        $("#vault-unlocked").classList.remove("hidden");
-        loadVaultData();
-    } else {
-        $("#vault-locked").classList.remove("hidden");
-        $("#vault-unlocked").classList.add("hidden");
-    }
-}
-
-$("#vault-unlock-btn").addEventListener("click", async () => {
-    const pin = $("#vault-pin").value;
-    const res = await fetch("/api/vault/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin })
-    });
-    const data = await res.json();
-    if (data.ok) {
-        $("#vault-error").textContent = "";
-        $("#vault-pin").value = "";
-        showToast("Meistara Seifs atslēgts — Bunkurs AI pārgāja Meistara Copilot režīmā!", "success");
-        checkVault();
-    } else {
-        $("#vault-error").textContent = data.error;
-    }
-});
-
-$("#vault-pin").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") $("#vault-unlock-btn").click();
-});
-
-$("#vault-lock-btn").addEventListener("click", async () => {
-    await fetch("/api/vault/logout", { method: "POST" });
-    showToast("Seifs aizslēgts");
-    checkVault();
-});
-
-async function loadVaultData() {
-    loadVaultAnalytics();
-    loadNotes();
-    loadAdminOrders();
-    loadAdminPCs();
-    loadAdminRepairs();
-}
-
-async function loadVaultAnalytics() {
-    const res = await fetch("/api/vault/analytics");
-    const a = await res.json();
-    const totalRev = Math.max(1, a.store_revenue + a.repair_revenue);
-    const storePct = Math.round((a.store_revenue / totalRev) * 100);
-    const repPct = Math.round((a.repair_revenue / totalRev) * 100);
-
-    $("#vault-analytics-bars").innerHTML = `
-        <div class="vault-item" style="margin-top:0;">
-            <div class="pc-top small"><span>Datoru tirdzniecība (${a.store_revenue} &euro;)</span><strong>${storePct}%</strong></div>
-            <div class="progress-track"><div class="progress-fill" style="width:${storePct}%;"></div></div>
-            <div class="pc-top small" style="margin-top:0.65rem;"><span>Pabeigtie remonti (${a.repair_revenue} &euro;)</span><strong>${repPct}%</strong></div>
-            <div class="progress-track"><div class="progress-fill" style="width:${repPct}%; background:#f59e0b;"></div></div>
-        </div>
-        <div class="vault-item" style="margin-top:0;">
-            <div class="small"><strong>Remonta darbu plūsma:</strong></div>
-            <div class="step-bar" style="margin-top:0.55rem;">
-                <span class="step">Gaida: ${a.repairs_by_status.Gaida}</span>
-                <span class="step done">Procesā: ${a.repairs_by_status["Procesā"]}</span>
-                <span class="step done">Gatavs: ${a.repairs_by_status.Gatavs}</span>
-            </div>
-            <div class="muted small" style="margin-top:0.65rem;">Bunkurs AI apstrādātie vaicājumi: <strong>${a.ai_queries}</strong></div>
-        </div>
-    `;
-}
-
-async function loadNotes() {
-    const q = encodeURIComponent($("#note-search").value);
-    const res = await fetch(`/api/vault/notes?q=${q}`);
-    const notes = await res.json();
-    $("#notes-list").innerHTML = notes.map((n) => `
-        <div class="vault-item">
-            <div class="pc-top">
-                <strong>${n.title}</strong>
-                <span class="badge">${n.category}</span>
-            </div>
-            <p class="small muted">Simptomi: ${n.symptoms}</p>
-            <p class="small">${n.solution}</p>
-            ${n.command ? `
-                <div class="cmd-row">
-                    <code>${n.command}</code>
-                    <button type="button" class="btn-outline-sm" onclick="copyText('${n.command.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}', 'Komanda')">Kopēt</button>
-                </div>` : ""}
-            <div style="margin-top: 0.5rem;">
-                <button class="btn-danger-sm" onclick="deleteNote(${n.id})">Dzēst</button>
-            </div>
-        </div>
-    `).join("");
-}
-
-$("#note-search").addEventListener("input", loadNotes);
-
-$("#add-note-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await fetch("/api/vault/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            title: $("#note-title").value,
-            category: $("#note-cat").value,
-            symptoms: $("#note-symptoms").value,
-            solution: $("#note-solution").value,
-            command: $("#note-cmd").value
-        })
-    });
-    e.target.reset();
-    showToast("Risinājums pievienots zināšanu bāzei", "success");
-    loadNotes();
-});
-
-async function deleteNote(id) {
-    await fetch(`/api/vault/notes/${id}`, { method: "DELETE" });
-    showToast("Ieraksts dzēsts");
-    loadNotes();
-}
-
-$("#add-pc-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const res = await fetch("/api/pcs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            name: $("#new-pc-name").value,
-            category: $("#new-pc-cat").value,
-            specs: $("#new-pc-specs").value,
-            condition: $("#new-pc-cond").value,
-            warranty: $("#new-pc-warranty").value,
-            price: $("#new-pc-price").value
-        })
-    });
-    if (res.ok) {
-        e.target.reset();
-        loadPCs();
-        loadAdminPCs();
-        loadStats();
-        showToast("Jauns dators publicēts veikalā!", "success");
-    }
-});
-
-async function loadAdminPCs() {
-    const res = await fetch("/api/pcs");
-    const pcs = await res.json();
-
-    const soldRevenue = pcs
-        .filter((p) => p.status === "sold")
-        .reduce((acc, p) => acc + Number(p.price), 0);
-    $("#kpi-revenue").textContent = `${soldRevenue.toFixed(0)} €`;
-
-    $("#admin-pcs-list").innerHTML = pcs.map((p) => `
-        <div class="service-row">
-            <div>
-                <strong>${p.name}</strong> (${p.price} &euro;)
-                <span class="badge">${p.status === "available" ? "Pieejams" : "Pārdots"}</span>
-            </div>
-            <div class="inline-form">
-                <button class="btn-outline-sm" onclick="toggleSold(${p.id})">
-                    ${p.status === "available" ? "Atzīmēt Pārdots" : "Atgriezt veikalā"}
-                </button>
-                <button class="btn-danger-sm" onclick="deletePC(${p.id})">Dzēst</button>
-            </div>
-        </div>
-    `).join("");
-}
-
-async function toggleSold(id) {
-    await fetch(`/api/pcs/${id}/sold`, { method: "POST" });
-    loadPCs();
-    loadAdminPCs();
-    loadVaultAnalytics();
-    loadStats();
-    showToast("Datora statuss atjaunināts");
-}
-
-async function deletePC(id) {
-    await fetch(`/api/pcs/${id}`, { method: "DELETE" });
-    loadPCs();
-    loadAdminPCs();
-    loadVaultAnalytics();
-    loadStats();
-    showToast("Dators izņemts no kataloga");
-}
-
-async function loadAdminOrders() {
-    const res = await fetch("/api/orders");
-    const orders = await res.json();
-    const pendingCount = orders.filter((o) => o.status === "Jauns").length;
-    $("#kpi-pending-orders").textContent = pendingCount;
-
-    $("#orders-list").innerHTML = orders.length
-        ? orders.map((o) => `
-            <div class="vault-item">
-                <div class="pc-top">
-                    <strong>${o.pc_name} (${o.pc_price} &euro;)</strong>
-                    <span class="badge">${o.status || "Jauns"}</span>
-                </div>
-                <div class="small">${o.customer_name} (${o.contact}) ${o.promo_code ? `&bull; Kods: <strong>${o.promo_code}</strong>` : ""}</div>
-                <div class="muted small">${o.note || "Bez piezīmes"} &bull; ${o.created_at}</div>
-                <div class="inline-form" style="margin-top: 0.5rem;">
-                    <button class="btn-outline-sm" onclick="setOrderStatus(${o.id}, 'Apstiprināts')">Apstiprināt pārdošanu</button>
-                    <button class="btn-danger-sm" onclick="setOrderStatus(${o.id}, 'Atcelts')">Atcelt</button>
-                </div>
-            </div>`).join("")
-        : `<p class="muted small">Nav jaunu pirkuma pieteikumu.</p>`;
-}
-
-async function setOrderStatus(id, status) {
-    await fetch(`/api/orders/${id}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status })
-    });
-    loadAdminOrders();
-    loadAdminPCs();
-    loadVaultAnalytics();
-    loadPCs();
-    loadStats();
-    showToast(`Pasūtījuma statuss: ${status}`, "success");
-}
-
-async function loadAdminRepairs() {
-    const res = await fetch("/api/repairs");
-    const repairs = await res.json();
-    const activeCount = repairs.filter((r) => r.status !== "Gatavs").length;
-    $("#kpi-active-repairs").textContent = activeCount;
-
-    $("#admin-repairs-list").innerHTML = repairs.map((r) => `
-        <div class="repair-admin-row">
-            <div style="flex: 1;">
-                <div class="pc-top">
-                    <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
-                    <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt QR aktu</a>
-                </div>
-                <div class="small">${r.device} [${r.service_type}]: ${r.problem} ${r.preferred_time ? `(Laiks: ${r.preferred_time})` : ""}</div>
-                <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" placeholder="Meistara atzīme klientam..." style="margin-top: 0.4rem;">
-            </div>
-            <div class="inline-form">
-                <select id="rst-${r.id}">
-                    <option ${r.status === "Gaida" ? "selected" : ""}>Gaida</option>
-                    <option ${r.status === "Procesā" ? "selected" : ""}>Procesā</option>
-                    <option ${r.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
-                </select>
-                <input type="number" id="rpr-${r.id}" value="${r.price}" style="width:90px" min="0" step="1">
-                <button class="btn-outline-sm" onclick="saveRepair(${r.id})">Saglabāt</button>
-            </div>
-        </div>
-    `).join("");
-}
-
-async function saveRepair(id) {
-    await fetch(`/api/repairs/${id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            status: $(`#rst-${id}`).value,
-            price: $(`#rpr-${id}`).value,
-            tech_note: $(`#rnote-${id}`).value
-        })
-    });
-    loadAdminRepairs();
-    loadVaultAnalytics();
-    loadStats();
-    showToast("Remonta statuss un piezīme saglabāta!", "success");
-}
-
 applySavedTheme();
+refreshCustomerProfile();
 loadStats();
 loadPCs();
 initConfigurator();
 loadServices();
+loadVaultServices();
 loadReviews();

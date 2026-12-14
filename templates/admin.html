@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SLEPENAIS VADĪBAS CENTRS — Datoru Bunkurs Admin</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="bg-grid" aria-hidden="true"></div>
+
+    <header class="navbar">
+        <div class="brand">
+            <span class="pulse-dot" style="background:#f59e0b; box-shadow:0 0 12px #f59e0b;"></span>
+            <div>
+                <h1>BUNKURS <span>ADMIN</span></h1>
+                <p class="brand-sub">Slepenais pasūtījumu, klientu un Seifa failu centrs</p>
+            </div>
+        </div>
+        <div class="header-tools">
+            <a href="/" class="btn-outline-sm" style="text-decoration:none;">&larr; Atvērt publisko veikalu</a>
+            <button id="admin-logout-btn" class="btn-danger-sm hidden" type="button">Izrakstīties</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- ADMINISTRATORA AUTORIZĀCIJA -->
+        <section id="admin-login-box" class="card lock-box">
+            <span class="badge" style="color:#f59e0b; background:rgba(245,158,11,0.16);">IEROBEŽOTA PIEEJA</span>
+            <h2 style="margin-top:0.5rem;">Administratora autorizācija</h2>
+            <p class="muted small">Ievadi administratora lietotājvārdu un paroli (noklusējuma: <strong>admin</strong> / <strong>2026</strong>).</p>
+            <form id="admin-login-form">
+                <label>Lietotājvārds vai e-pasts</label>
+                <input type="text" id="adm-user" value="admin" required>
+                <label>Parole / PIN</label>
+                <input type="password" id="adm-pass" placeholder="Ievadi paroli..." required>
+                <button type="submit" style="width:100%;">Ielogoties vadības panelī</button>
+            </form>
+            <div id="adm-login-err" class="notice sold-label"></div>
+        </section>
+
+        <!-- ADMINISTRATORA VADĪBAS PANELIS -->
+        <section id="admin-dashboard" class="hidden">
+            <div class="vault-topbar">
+                <div>
+                    <h2>Klientu pasūtījumi, augšupielādētie faili un katalogs</h2>
+                    <p class="muted small">Reāllaika pārskats par visiem reģistrēto klientu pirkumiem, Seifa arhīviem un remontiem.</p>
+                </div>
+                <div class="inline-form">
+                    <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
+                    <button id="adm-refresh-btn" class="btn-outline" type="button">Atjaunot datus</button>
+                </div>
+            </div>
+
+            <div class="kpi-row">
+                <div class="kpi-card">
+                    <span class="kpi-label">Kopējie apstiprinātie ieņēmumi</span>
+                    <strong class="kpi-value" id="adm-kpi-rev">0 &euro;</strong>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Jaunie veikala pasūtījumi</span>
+                    <strong class="kpi-value" id="adm-kpi-orders">0</strong>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Seifa faili (.RAR / .ZIP)</span>
+                    <strong class="kpi-value" id="adm-kpi-vault">0</strong>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Reģistrētie klienti</span>
+                    <strong class="kpi-value" id="adm-kpi-users">0</strong>
+                </div>
+            </div>
+
+            <!-- 1. KO KLIENTI IR PASŪTĪJUŠI -->
+            <div class="card">
+                <h3>1. Veikala pasūtījumi (Jauni un lietoti datori / detaļas)</h3>
+                <div id="adm-orders-list"></div>
+            </div>
+
+            <!-- 2. KLIENTU AUGŠUPIELĀDĒTIE FAILI & SEIFA PIEPRASĪJUMI -->
+            <div class="card">
+                <h3>2. Seifa pakalpojumi un klientu augšupielādētie faili (.RAR / .ZIP / .7z)</h3>
+                <div id="adm-vault-list"></div>
+            </div>
+
+            <!-- 3. PIEVIENOT JAUNU VAI LIETOTU PRECI + KATALOGA PĀRVALDĪBA -->
+            <div class="two-col">
+                <div class="card">
+                    <h3>3. Pievienot preci veikalam (Jauns / Lietots)</h3>
+                    <form id="adm-add-pc-form">
+                        <label>Preces nosaukums *</label>
+                        <input type="text" id="adm-pc-name" placeholder="Piem., RTX 4070 Super vai Gaming PC" required>
+
+                        <div class="inline-form">
+                            <div style="flex:1;">
+                                <label>Veids</label>
+                                <select id="adm-pc-type">
+                                    <option value="Dators">Dators</option>
+                                    <option value="Komponente">Komponente / Detaļa</option>
+                                </select>
+                            </div>
+                            <div style="flex:1;">
+                                <label>Stāvoklis</label>
+                                <select id="adm-pc-new">
+                                    <option value="1">Jauns</option>
+                                    <option value="0">Lietots (Pārbaudīts)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label>Kategorija</label>
+                        <select id="adm-pc-cat">
+                            <option value="Spēlēm">Spēlēm</option>
+                            <option value="Darbam">Darbam</option>
+                            <option value="Darbstacija">Darbstacija</option>
+                            <option value="Komponentes">Komponentes</option>
+                        </select>
+
+                        <label>Specifikācija *</label>
+                        <input type="text" id="adm-pc-specs" placeholder="CPU | GPU | RAM | SSD" required>
+
+                        <label>Apraksts / Stāvoklis</label>
+                        <input type="text" id="adm-pc-cond" placeholder="Piem., Jauns iepakojumā / Svaiga termopasta">
+
+                        <div class="inline-form">
+                            <div style="flex:1;">
+                                <label>Garantija</label>
+                                <input type="text" id="adm-pc-warr" value="12 mēnešu garantija">
+                            </div>
+                            <div style="flex:1;">
+                                <label>Cena (&euro;) *</label>
+                                <input type="number" id="adm-pc-price" min="1" step="1" required>
+                            </div>
+                        </div>
+                        <button type="submit">Publicēt veikalā</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h3>4. Esošais veikala katalogs &amp; Reģistrētie klienti</h3>
+                    <div id="adm-pcs-list" style="max-height: 290px; overflow-y: auto; margin-bottom: 1rem;"></div>
+                    <h4>Reģistrētie klienti</h4>
+                    <div id="adm-users-list" style="max-height: 200px; overflow-y: auto;"></div>
+                </div>
+            </div>
+
+            <!-- 5. REMONTA PIETEIKUMI -->
+            <div class="card">
+                <h3>5. Servisa remonta un diagnostikas pieteikumi</h3>
+                <div id="adm-repairs-list"></div>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script>
+        const $ = (s) => document.querySelector(s);
+
+        function toast(msg, type = "success") {
+            const el = document.createElement("div");
+            el.className = `toast toast-${type}`;
+            el.textContent = msg;
+            $("#toast-container").appendChild(el);
+            setTimeout(() => el.remove(), 3200);
+        }
+
+        async function checkAdmin() {
+            const res = await fetch("/api/admin/status");
+            const data = await res.json();
+            if (data.unlocked) {
+                $("#admin-login-box").classList.add("hidden");
+                $("#admin-dashboard").classList.remove("hidden");
+                $("#admin-logout-btn").classList.remove("hidden");
+                loadOverview();
+            } else {
+                $("#admin-login-box").classList.remove("hidden");
+                $("#admin-dashboard").classList.add("hidden");
+                $("#admin-logout-btn").classList.add("hidden");
+            }
+        }
+
+        $("#admin-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const res = await fetch("/api/admin/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: $("#adm-user").value,
+                    password: $("#adm-pass").value
+                })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                $("#adm-login-err").textContent = "";
+                $("#adm-pass").value = "";
+                toast("Laipni lūgts administratora panelī!");
+                checkAdmin();
+            } else {
+                $("#adm-login-err").textContent = data.error;
+            }
+        });
+
+        $("#admin-logout-btn").addEventListener("click", async () => {
+            await fetch("/api/admin/logout", { method: "POST" });
+            checkAdmin();
+        });
+
+        $("#adm-refresh-btn").addEventListener("click", loadOverview);
+
+        async function loadOverview() {
+            const res = await fetch("/api/admin/overview");
+            if (!res.ok) return;
+            const d = await res.json();
+
+            $("#adm-kpi-rev").textContent = `${d.kpis.total_revenue.toFixed(0)} €`;
+            $("#adm-kpi-orders").textContent = d.kpis.new_orders;
+            $("#adm-kpi-vault").textContent = d.kpis.vault_tickets;
+            $("#adm-kpi-users").textContent = d.kpis.customers_count;
+
+            $("#adm-orders-list").innerHTML = d.orders.length ? d.orders.map((o) => `
+                <div class="vault-item">
+                    <div class="pc-top" style="flex-wrap:wrap;">
+                        <div>
+                            <strong>${o.pc_name}</strong>
+                            <span class="badge">${o.item_type}</span>
+                            <span class="badge" style="color:${o.is_new ? '#10b981' : '#f59e0b'};">${o.is_new ? 'JAUNS' : 'LIETOTS'}</span>
+                            <strong class="price-tag" style="font-size:1rem; margin-left:0.4rem;">${o.pc_price} &euro;</strong>
+                        </div>
+                        <span class="badge">${o.status}</span>
+                    </div>
+                    <div class="small" style="margin-top:0.35rem;">
+                        Klients: <strong>${o.customer_name}</strong> &bull; Kontakti: ${o.contact}
+                        ${o.user_email ? `&bull; Konts: <code>${o.user_email}</code>` : "&bull; Viesis"}
+                        ${o.promo_code ? `&bull; Kods: <strong>${o.promo_code}</strong>` : ""}
+                    </div>
+                    <div class="muted small">Piezīme: ${o.note || "Nav"} &bull; ${o.created_at}</div>
+                    <div class="inline-form" style="margin-top:0.5rem;">
+                        <button class="btn-outline-sm" onclick="setOrderStatus(${o.id}, 'Apstiprināts')">Apstiprināt pasūtījumu</button>
+                        <button class="btn-danger-sm" onclick="setOrderStatus(${o.id}, 'Atcelts')">Atcelt</button>
+                    </div>
+                </div>
+            `).join("") : `<p class="muted small">Vēl nav klientu pasūtījumu.</p>`;
+
+            $("#adm-vault-list").innerHTML = d.vault_requests.length ? d.vault_requests.map((v) => `
+                <div class="vault-item">
+                    <div class="pc-top" style="flex-wrap:wrap;">
+                        <div>
+                            <strong>${v.ticket_code} &mdash; ${v.service_name}</strong>
+                            <span class="price-tag" style="font-size:0.95rem; margin-left:0.4rem;">${v.price} &euro;</span>
+                        </div>
+                        <span class="badge">${v.status}</span>
+                    </div>
+                    <div class="small" style="margin-top:0.35rem;">
+                        Klients: <strong>${v.customer_name}</strong> (${v.customer_email} / ${v.customer_phone}) &bull; ${v.created_at}
+                    </div>
+                    <div class="small" style="margin-top:0.3rem;">
+                        Fails: <strong>${v.original_filename || "Nav pievienots"}</strong>
+                        ${v.file_size ? `(${(v.file_size / 1024).toFixed(1)} KB)` : ""}
+                        &bull; Info: <code>${v.archive_info}</code>
+                    </div>
+                    ${v.file_sha256 ? `<div class="muted small">SHA-256: <code>${v.file_sha256}</code></div>` : ""}
+                    <div class="muted small">Klienta komentārs: ${v.notes || "Nav"}</div>
+                    <div class="inline-form" style="margin-top:0.55rem;">
+                        ${v.stored_filename ? `<a href="/api/admin/uploads/${v.id}" class="btn-outline-sm" style="text-decoration:none;">&#8681; Lejupielādēt failu</a>` : ""}
+                        <select id="vst-${v.id}" style="max-width:160px;">
+                            <option ${v.status === "Saņemts" ? "selected" : ""}>Saņemts</option>
+                            <option ${v.status === "Analizē" ? "selected" : ""}>Analizē</option>
+                            <option ${v.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
+                        </select>
+                        <input type="text" id="vrep-${v.id}" value="${(v.admin_reply || "").replace(/"/g, "&quot;")}" placeholder="Atbilde / piekļuves atslēga klientam...">
+                        <button class="btn-outline-sm" onclick="saveVaultReq(${v.id})">Saglabāt</button>
+                    </div>
+                </div>
+            `).join("") : `<p class="muted small">Nav augšupielādētu Seifa failu.</p>`;
+
+            $("#adm-pcs-list").innerHTML = d.pcs.map((p) => `
+                <div class="service-row">
+                    <div>
+                        <strong>${p.name}</strong> (${p.price} &euro;)
+                        <span class="badge">${p.is_new ? "Jauns" : "Lietots"}</span>
+                        <span class="badge">${p.status === "available" ? "Pieejams" : "Pārdots"}</span>
+                    </div>
+                    <div class="inline-form">
+                        <button class="btn-outline-sm" onclick="toggleSold(${p.id})">${p.status === "available" ? "Pārdots" : "Atgriezt"}</button>
+                        <button class="btn-danger-sm" onclick="deletePC(${p.id})">Dzēst</button>
+                    </div>
+                </div>
+            `).join("");
+
+            $("#adm-users-list").innerHTML = d.users.map((u) => `
+                <div class="service-row small">
+                    <div><strong>${u.name}</strong> (${u.email} &bull; ${u.phone})</div>
+                    <span class="badge">${u.role}</span>
+                </div>
+            `).join("");
+
+            $("#adm-repairs-list").innerHTML = d.repairs.map((r) => `
+                <div class="repair-admin-row">
+                    <div style="flex:1;">
+                        <div class="pc-top">
+                            <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
+                            <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">QR Akts</a>
+                        </div>
+                        <div class="small">${r.device} [${r.service_type}]: ${r.problem}</div>
+                        <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" style="margin-top:0.4rem;">
+                    </div>
+                    <div class="inline-form">
+                        <select id="rst-${r.id}">
+                            <option ${r.status === "Gaida" ? "selected" : ""}>Gaida</option>
+                            <option ${r.status === "Procesā" ? "selected" : ""}>Procesā</option>
+                            <option ${r.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
+                        </select>
+                        <input type="number" id="rpr-${r.id}" value="${r.price}" style="width:90px;">
+                        <button class="btn-outline-sm" onclick="saveRepair(${r.id})">Saglabāt</button>
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        async function setOrderStatus(id, status) {
+            await fetch(`/api/orders/${id}/status`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status })
+            });
+            toast(`Pasūtījuma statuss: ${status}`);
+            loadOverview();
+        }
+
+        async function saveVaultReq(id) {
+            await fetch(`/api/admin/vault-requests/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    status: $(`#vst-${id}`).value,
+                    admin_reply: $(`#vrep-${id}`).value
+                })
+            });
+            toast("Seifa pieprasījums atjaunināts!");
+            loadOverview();
+        }
+
+        $("#adm-add-pc-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const res = await fetch("/api/pcs", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: $("#adm-pc-name").value,
+                    item_type: $("#adm-pc-type").value,
+                    is_new: $("#adm-pc-new").value,
+                    category: $("#adm-pc-cat").value,
+                    specs: $("#adm-pc-specs").value,
+                    condition: $("#adm-pc-cond").value,
+                    warranty: $("#adm-pc-warr").value,
+                    price: $("#adm-pc-price").value
+                })
+            });
+            if (res.ok) {
+                e.target.reset();
+                toast("Prece pievienota veikalam!");
+                loadOverview();
+            }
+        });
+
+        async function toggleSold(id) {
+            await fetch(`/api/pcs/${id}/sold`, { method: "POST" });
+            loadOverview();
+        }
+
+        async function deletePC(id) {
+            await fetch(`/api/pcs/${id}`, { method: "DELETE" });
+            loadOverview();
+        }
+
+        async function saveRepair(id) {
+            await fetch(`/api/repairs/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    status: $(`#rst-${id}`).value,
+                    price: $(`#rpr-${id}`).value,
+                    tech_note: $(`#rnote-${id}`).value
+                })
+            });
+            toast("Remonta dati saglabāti!");
+            loadOverview();
+        }
+
+        checkAdmin();
+    </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Datoru Bunkurs — Modernais datoru veikals, konfigurators un AI serviss</title>
+    <title>Datoru Bunkurs — Jaunu un lietotu datoru veikals, serviss un datu seifs</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -14,20 +14,22 @@
             <span class="pulse-dot"></span>
             <div>
                 <h1>DATORU <span>BUNKURS</span></h1>
-                <p class="brand-sub">Hardware Labs &bull; Konfigurators &bull; AI Serviss</p>
+                <p class="brand-sub">Jauni &amp; Lietoti Datori &bull; Detaļas &bull; Datu Seifs</p>
             </div>
         </div>
 
         <nav class="nav-tabs">
-            <button class="nav-btn active" data-tab="store">Datoru veikals</button>
+            <button class="nav-btn active" data-tab="store">Veikals (Jauns &amp; Lietots)</button>
             <button class="nav-btn" data-tab="builder">PC Konfigurators</button>
             <button class="nav-btn" data-tab="repair">Remonts &amp; Diagnostika</button>
+            <button class="nav-btn vault-tab" data-tab="vault">Seifs &amp; Datu atgūšana</button>
             <button class="nav-btn" data-tab="calc">Kalkulators</button>
             <button class="nav-btn" data-tab="reviews">Atsauksmes</button>
-            <button class="nav-btn vault-tab" data-tab="vault">Meistara Seifs</button>
+            <button class="nav-btn" data-tab="account" id="nav-account-btn">Mans profils</button>
         </nav>
 
         <div class="header-tools">
+            <button id="auth-header-btn" class="btn-outline-sm" type="button">Ielogoties / Reģistrēties</button>
             <button id="cmd-open-btn" class="cmd-trigger" type="button" title="Ātrā meklēšana (Ctrl + K)">
                 <span>Meklēt...</span>
                 <kbd>Ctrl K</kbd>
@@ -40,13 +42,13 @@
         <div class="hero-inner">
             <div class="hero-copy">
                 <span class="status-pill" id="live-bench-pill">&#9679; Darbnīca tiešsaistē &bull; Ielādē rindas statusu...</span>
-                <h2>Pārbaudīta datortehnika ar garantiju, AI komplektēšana un BSOD diagnostika</h2>
-                <p class="muted">Katram datoram ir laboratorijas stresa testa sertifikāts ar QR kodu, bet remonta sadaļā vari automātiski analizēt Windows kļūdas.</p>
+                <h2>Jauni un pārbaudīti lietoti datori, detaļas, remonts un drošs datu seifs</h2>
+                <p class="muted">Piereģistrējies vai ielogojies savā kontā, lai pasūtītu datorus un komponentes, pieteiktu servisu vai augšupielādētu arhīvus piekļuves atjaunošanai.</p>
             </div>
             <div class="hero-stats">
                 <div class="stat-box">
                     <span class="stat-num" id="stat-pcs">—</span>
-                    <span class="stat-label">Pieejamie datori</span>
+                    <span class="stat-label">Pieejamās preces</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-num" id="stat-repairs">—</span>
@@ -65,20 +67,31 @@
     </section>
 
     <main class="container">
-        <!-- 1. DATORU VEIKALS -->
+        <!-- 1. VEIKALS (JAUNI UN LIETOTI DATORI UN DETAĻAS) -->
         <section id="tab-store" class="tab-section">
             <div class="section-head">
                 <div>
-                    <h2>Pārbaudīti datori un komplektācijas</h2>
-                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai atver laboratorijas stresa testa sertifikātu ar QR kodu.</p>
+                    <h2>Jauni un lietoti datori &amp; komponentes</h2>
+                    <p class="muted">Izvēlies jaunu tehniku ar 24 mēn. garantiju vai pārbaudītas lietotas daļas ar stresa testa sertifikātu.</p>
                 </div>
                 <div class="filters">
-                    <input type="text" id="pc-search" placeholder="Meklēt CPU, GPU, RAM (piem., RTX, Ryzen)...">
+                    <input type="text" id="pc-search" placeholder="Meklēt RTX, Ryzen, SSD, RAM...">
+                    <select id="pc-type-filter">
+                        <option value="">Visi veidi (Datori &amp; Detaļas)</option>
+                        <option value="Dators">Tikai Datori</option>
+                        <option value="Komponente">Tikai Detaļas / Komponentes</option>
+                    </select>
+                    <select id="pc-cond-filter">
+                        <option value="">Jauns &amp; Lietots</option>
+                        <option value="new">Tikai Jauns</option>
+                        <option value="used">Tikai Lietots (Pārbaudīts)</option>
+                    </select>
                     <select id="pc-category">
                         <option value="">Visas kategorijas</option>
                         <option value="Spēlēm">Spēlēm</option>
                         <option value="Darbam">Darbam</option>
                         <option value="Darbstacija">Darbstacija</option>
+                        <option value="Komponentes">Komponentes</option>
                     </select>
                     <select id="pc-sort">
                         <option value="default">Kārtot: Jaunākie</option>
@@ -91,7 +104,7 @@
             <div id="pc-grid" class="grid"></div>
         </section>
 
-        <!-- 2. INTERAKTĪVAIS PC KONFIGURATORS + AI OPTIMIZĒTĀJS + X-RAY -->
+        <!-- 2. INTERAKTĪVAIS PC KONFIGURATORS -->
         <section id="tab-builder" class="tab-section hidden">
             <div class="card ai-opt-banner">
                 <div class="pc-top" style="flex-wrap:wrap;">
@@ -232,7 +245,7 @@
             <div class="two-col">
                 <div class="card">
                     <h3>Pieteikt remontu vai attālināto palīdzību</h3>
-                    <p class="muted small">Attālinātā palīdzība notiek caur AnyDesk vai TeamViewer 15 minūšu laikā pēc pieteikuma.</p>
+                    <p class="muted small">Ielogojies savā kontā, lai pieteikums automātiski saglabātos tavā profilā.</p>
                     <form id="repair-form">
                         <label>Tavs vārds *</label>
                         <input type="text" id="rep-name" placeholder="Piem., Mārtiņš" required>
@@ -263,7 +276,7 @@
                 <div>
                     <div class="card">
                         <h3>Pārbaudīt remonta statusu un QR kvīti</h3>
-                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu progresu un pieņemšanas aktu.</p>
+                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>):</p>
                         <div class="inline-form">
                             <input type="text" id="track-code" placeholder="Ievadi kodu (piem., DB-1001)">
                             <button id="track-btn" type="button">Pārbaudīt</button>
@@ -279,7 +292,44 @@
             </div>
         </section>
 
-        <!-- 4. IZMAKSU KALKULATORS -->
+        <!-- 4. SEIFS & DATU ATGŪŠANAS PAKALPOJUMI (KLIENTIEM AR FAILU AUGŠUPIELĀDI) -->
+        <section id="tab-vault" class="tab-section hidden">
+            <div class="two-col">
+                <div class="card">
+                    <span class="badge" style="color:#f59e0b; background:rgba(245,158,11,0.16);">DROŠS KLIENTU SEIFS</span>
+                    <h2 style="margin-top:0.4rem;">Arhīvu (.RAR / .ZIP) &amp; piekļuves atjaunošana</h2>
+                    <p class="muted small">Ielogojies savā kontā, izvēlies nepieciešamo piekļuves vai datu atjaunošanas pakalpojumu un pievieno savu <code>.rar</code>, <code>.zip</code>, <code>.7z</code> vai dokumenta failu.</p>
+
+                    <div id="vault-guest-warn" class="track-card" style="border-left:4px solid #f59e0b; margin-bottom:1rem;">
+                        <div><strong>Nepieciešama klienta autorizācija!</strong></div>
+                        <div class="small muted">Lai droši augšupielādētu failu un saņemtu atbildi savā kabinetā, vispirms ielogojies vai piereģistrējies.</div>
+                        <div><button type="button" onclick="openAuthModal('login')">Ielogoties / Reģistrēties</button></div>
+                    </div>
+
+                    <form id="vault-upload-form">
+                        <label>Izvēlies Seifa pakalpojumu *</label>
+                        <select id="vault-srv-select"></select>
+
+                        <label>Augšupielādēt failu (.rar, .zip, .7z, .pdf, .docx — līdz 25 MB)</label>
+                        <input type="file" id="vault-file-input" accept=".rar,.zip,.7z,.pdf,.docx,.xlsx,.txt">
+
+                        <label>Papildu informācija meistaram (piem., aptuvenais paroles garums vai situācijas apraksts)</label>
+                        <textarea id="vault-notes" rows="3" placeholder="Apraksti failu vai ierīci, kurai nepieciešams atjaunot piekļuvi..."></textarea>
+
+                        <button type="submit">Augšupielādēt Seifā un pieteikt pakalpojumu</button>
+                    </form>
+                    <div id="vault-upload-result" class="notice"></div>
+                </div>
+
+                <div class="card">
+                    <h3>Pieejamie Seifa &amp; datu atjaunošanas pakalpojumi</h3>
+                    <p class="muted small">Visi darbi tiek veikti konfidenciāli, atjaunojot piekļuvi klienta paša failiem un iekārtām.</p>
+                    <div id="vault-services-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. IZMAKSU KALKULATORS -->
         <section id="tab-calc" class="tab-section hidden">
             <div class="card">
                 <h2>Ātrais remonta un apkopes izmaksu kalkulators</h2>
@@ -292,7 +342,7 @@
             </div>
         </section>
 
-        <!-- 5. KLIENTU ATSAUKSMES -->
+        <!-- 6. KLIENTU ATSAUKSMES -->
         <section id="tab-reviews" class="tab-section hidden">
             <div class="two-col">
                 <div>
@@ -307,7 +357,6 @@
 
                 <div class="card">
                     <h3>Atstāt atsauksmi</h3>
-                    <p class="muted small">Iegādājies datoru vai izmantoji servisu? Dalies ar pieredzi!</p>
                     <form id="review-form">
                         <label>Tavs vārds *</label>
                         <input type="text" id="rev-author" placeholder="Piem., Artūrs K." required>
@@ -333,110 +382,83 @@
             </div>
         </section>
 
-        <!-- 6. MEISTARA SEIFS -->
-        <section id="tab-vault" class="tab-section hidden">
-            <div id="vault-locked" class="card lock-box">
-                <h2>Meistara Seifs &mdash; Slēgtā darba zona</h2>
-                <p class="muted">Pieeja tikai autorizētam meistaram. Ievadi PIN kodu (noklusējuma: <strong>2026</strong>).</p>
+        <!-- 7. KLIENTA KABINETS (MANS PROFILS) -->
+        <section id="tab-account" class="tab-section hidden">
+            <div id="account-logged-out" class="card lock-box">
+                <h2>Klienta profils</h2>
+                <p class="muted">Ielogojies vai izveido jaunu kontu, lai sekotu līdzi saviem pasūtījumiem, remonta darbiem un Seifa failiem.</p>
                 <div class="inline-form">
-                    <input type="password" id="vault-pin" placeholder="PIN kods" maxlength="8">
-                    <button id="vault-unlock-btn" type="button">Atslēgt seifu</button>
+                    <button type="button" onclick="openAuthModal('login')">Ielogoties</button>
+                    <button type="button" class="btn-outline" onclick="openAuthModal('register')">Reģistrēties</button>
                 </div>
-                <div id="vault-error" class="notice"></div>
             </div>
 
-            <div id="vault-unlocked" class="hidden">
-                <div class="vault-topbar">
-                    <div>
-                        <h2>Meistara vadības centrs &amp; Slepenie risinājumi</h2>
-                        <p class="muted small">Pilna veikala, pasūtījumu, remontu atskaišu un diagnostikas komandu pārvaldība.</p>
-                    </div>
-                    <div class="inline-form">
-                        <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
-                        <button id="vault-lock-btn" class="btn-outline" type="button">Aizslēgt seifu</button>
-                    </div>
-                </div>
-
-                <div class="kpi-row">
-                    <div class="kpi-card">
-                        <span class="kpi-label">Pārdoto datoru apgrozījums</span>
-                        <strong class="kpi-value" id="kpi-revenue">0 &euro;</strong>
-                    </div>
-                    <div class="kpi-card">
-                        <span class="kpi-label">Aktīvie remonta pieteikumi</span>
-                        <strong class="kpi-value" id="kpi-active-repairs">0</strong>
-                    </div>
-                    <div class="kpi-card">
-                        <span class="kpi-label">Jaunie pircēju pasūtījumi</span>
-                        <strong class="kpi-value" id="kpi-pending-orders">0</strong>
-                    </div>
-                </div>
-
+            <div id="account-logged-in" class="hidden">
                 <div class="card">
-                    <h3>Darbnīcas finanšu un noslodzes analītika</h3>
-                    <div id="vault-analytics-bars" class="analytics-grid"></div>
+                    <div class="pc-top" style="flex-wrap:wrap;">
+                        <div>
+                            <span class="badge">Reģistrēts klients</span>
+                            <h2 id="acc-name" style="margin-top:0.35rem;">—</h2>
+                            <p class="muted small" id="acc-meta">—</p>
+                        </div>
+                        <button id="acc-logout-btn" class="btn-outline" type="button">Izrakstīties no konta</button>
+                    </div>
                 </div>
 
                 <div class="two-col">
                     <div class="card">
-                        <h3>Sarežģīto IT gadījumu zināšanu bāze</h3>
-                        <input type="text" id="note-search" placeholder="Meklēt risinājumu vai komandu...">
-                        <details class="add-box">
-                            <summary>+ Pievienot jaunu slepeno risinājumu</summary>
-                            <form id="add-note-form">
-                                <input type="text" id="note-title" placeholder="Problēmas nosaukums" required>
-                                <select id="note-cat">
-                                    <option value="Windows">Windows</option>
-                                    <option value="Tīkls">Tīkls</option>
-                                    <option value="Aparatūra">Aparatūra</option>
-                                    <option value="Datu atgūšana">Datu atgūšana</option>
-                                </select>
-                                <input type="text" id="note-symptoms" placeholder="Simptomi" required>
-                                <textarea id="note-solution" rows="2" placeholder="Soli pa solim risinājums" required></textarea>
-                                <input type="text" id="note-cmd" placeholder="Termināļa komanda (neobligāti)">
-                                <button type="submit">Saglabāt zināšanu bāzē</button>
-                            </form>
-                        </details>
-                        <div id="notes-list"></div>
+                        <h3>Mani veikala pasūtījumi</h3>
+                        <div id="acc-orders-list"></div>
                     </div>
 
-                    <div>
-                        <div class="card">
-                            <h3>Pievienot datoru veikalam</h3>
-                            <form id="add-pc-form">
-                                <input type="text" id="new-pc-name" placeholder="Datora nosaukums" required>
-                                <select id="new-pc-cat">
-                                    <option value="Spēlēm">Spēlēm</option>
-                                    <option value="Darbam">Darbam</option>
-                                    <option value="Darbstacija">Darbstacija</option>
-                                </select>
-                                <input type="text" id="new-pc-specs" placeholder="Specifikācija (CPU | GPU | RAM | SSD)" required>
-                                <input type="text" id="new-pc-cond" placeholder="Stāvoklis (piem., Jauna termopasta, Windows 11)">
-                                <input type="text" id="new-pc-warranty" placeholder="Garantija (piem., 12 mēnešu garantija)">
-                                <input type="number" id="new-pc-price" placeholder="Cena (&euro;)" min="1" step="1" required>
-                                <button type="submit">Publicēt veikalā</button>
-                            </form>
-                        </div>
-
-                        <div class="card">
-                            <h3>Pircēju pieteikumi datoriem</h3>
-                            <div id="orders-list"></div>
-                        </div>
-
-                        <div class="card">
-                            <h3>Veikala pārvaldība</h3>
-                            <div id="admin-pcs-list"></div>
-                        </div>
+                    <div class="card">
+                        <h3>Mani Seifa faili &amp; pieprasījumi</h3>
+                        <div id="acc-vault-list"></div>
                     </div>
                 </div>
 
                 <div class="card">
-                    <h3>Aktīvie remonta un attālinātās palīdzības pieteikumi</h3>
-                    <div id="admin-repairs-list"></div>
+                    <h3>Mani remonta pieteikumi</h3>
+                    <div id="acc-repairs-list"></div>
                 </div>
             </div>
         </section>
     </main>
+
+    <!-- KLIENTU AUTORIZĀCIJAS / REĢISTRĀCIJAS MODĀLAIS LOGS -->
+    <div id="auth-modal" class="modal hidden">
+        <div class="modal-box">
+            <div class="pc-top" style="margin-bottom:0.8rem;">
+                <div class="res-switch">
+                    <button type="button" class="res-btn active" id="auth-tab-login">Ielogoties</button>
+                    <button type="button" class="res-btn" id="auth-tab-reg">Reģistrēties</button>
+                </div>
+                <button id="auth-close-btn" class="btn-outline-sm" type="button">&times;</button>
+            </div>
+
+            <form id="login-form">
+                <p class="muted small">Demo klienta konts: <code>janis@piemers.lv</code> / <code>parole123</code></p>
+                <label>E-pasts *</label>
+                <input type="email" id="login-email" placeholder="tavs@epasts.lv" required>
+                <label>Parole *</label>
+                <input type="password" id="login-pass" placeholder="Parole" required>
+                <button type="submit" style="width:100%;">Ielogoties kontā</button>
+            </form>
+
+            <form id="register-form" class="hidden">
+                <label>Vārds, Uzvārds *</label>
+                <input type="text" id="reg-name" placeholder="Piem., Jānis Bērziņš" required>
+                <label>E-pasts *</label>
+                <input type="email" id="reg-email" placeholder="janis@epasts.lv" required>
+                <label>Telefona numurs *</label>
+                <input type="text" id="reg-phone" placeholder="26000000" required>
+                <label>Parole (vismaz 4 simboli) *</label>
+                <input type="password" id="reg-pass" placeholder="Izvēlies paroli" required>
+                <button type="submit" style="width:100%;">Izveidot klienta kontu</button>
+            </form>
+            <div id="auth-modal-err" class="notice sold-label"></div>
+        </div>
+    </div>
 
     <!-- KOMANDU PALETE (CTRL + K) -->
     <div id="cmd-modal" class="modal hidden">
@@ -445,7 +467,7 @@
                 <strong>Ātrā komandu palete</strong>
                 <button id="cmd-close" class="btn-outline-sm" type="button">ESC</button>
             </div>
-            <input type="text" id="cmd-input" placeholder="Raksti datora nosaukumu, remonta kodu (DB-1001) vai sadaļu..." autocomplete="off">
+            <input type="text" id="cmd-input" placeholder="Raksti preces nosaukumu, remonta kodu (DB-1001) vai sadaļu..." autocomplete="off">
             <div id="cmd-results" class="cmd-results"></div>
         </div>
     </div>
@@ -453,8 +475,8 @@
     <!-- REZERVĀCIJAS MODĀLAIS LOGS -->
     <div id="reserve-modal" class="modal hidden">
         <div class="modal-box">
-            <h3 id="reserve-pc-title">Rezervēt datoru</h3>
-            <p class="muted small">Atstāj kontaktus — meistars sazināsies 15 minūšu laikā, lai apstiprinātu pieejamību.</p>
+            <h3 id="reserve-pc-title">Pasūtīt preci</h3>
+            <p class="muted small">Ja esi ielogojies, tavs vārds un kontakti jau ir aizpildīti automātiski.</p>
             <input type="hidden" id="reserve-pc-id">
             <input type="hidden" id="reserve-custom-title">
             <input type="hidden" id="reserve-base-price">
@@ -465,9 +487,9 @@
             <label>Atlaižu kods (neobligāti)</label>
             <input type="text" id="ord-promo" placeholder="Piem., BUNKURS10">
             <label>Piezīme</label>
-            <textarea id="ord-note" rows="2" placeholder="Piem., vēlos apskatīt klātienē vai pasūtīt ar piegādi"></textarea>
+            <textarea id="ord-note" rows="2" placeholder="Piem., vēlos saņemt ar pakomātu vai klātienē"></textarea>
             <div class="modal-actions">
-                <button id="reserve-submit" type="button">Apstiprināt rezervāciju</button>
+                <button id="reserve-submit" type="button">Apstiprināt pasūtījumu</button>
                 <button id="reserve-cancel" class="btn-outline" type="button">Atcelt</button>
             </div>
         </div>
@@ -477,7 +499,7 @@
     <div id="compare-modal" class="modal hidden">
         <div class="modal-box" style="max-width: 780px;">
             <div class="pc-top">
-                <h3>Datoru komplektāciju salīdzinājums</h3>
+                <h3>Preču salīdzinājums</h3>
                 <button id="compare-close" class="btn-outline-sm" type="button">Aizvērt</button>
             </div>
             <div id="compare-table-wrap" style="overflow-x: auto; margin-top: 1rem;"></div>
@@ -500,7 +522,7 @@
 
         <div id="ai-messages" class="ai-messages">
             <div class="ai-msg ai-bot">
-                Sveiks! Esmu <strong>Bunkurs AI</strong>. Pajautā man par datoru izvēli pēc budžeta, datora kļūmēm vai remonta kodu (piem., <code>DB-1001</code>)!
+                Sveiks! Esmu <strong>Bunkurs AI</strong>. Pajautā man par jauniem vai lietotiem datoriem, detaļām, diagnostiku vai remonta kodu (piem., <code>DB-1001</code>)!
             </div>
         </div>
 
