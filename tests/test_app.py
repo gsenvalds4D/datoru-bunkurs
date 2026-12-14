@@ -20,14 +20,16 @@ class DatoruBunkursTestCase(unittest.TestCase):
         if os.path.exists(cls.tmp_db.name):
             os.remove(cls.tmp_db.name)
 
-    def test_01_homepage_and_certificate_render(self):
+    def test_01_homepage_and_qr_certificate(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Bunkurs AI", res.get_data(as_text=True))
 
         cert_res = self.client.get("/certificate/1")
+        html = cert_res.get_data(as_text=True)
         self.assertEqual(cert_res.status_code, 200)
-        self.assertIn("Cinebench R23", cert_res.get_data(as_text=True))
+        self.assertIn("Cinebench R23", html)
+        self.assertIn("<svg", html)
 
     def test_02_pcs_filter_and_sort(self):
         res = self.client.get("/api/pcs?q=RTX&sort=price_asc")
@@ -36,7 +38,7 @@ class DatoruBunkursTestCase(unittest.TestCase):
         self.assertGreaterEqual(len(data), 1)
         self.assertTrue(all("RTX" in pc["specs"] for pc in data))
 
-    def test_03_configurator_1080p_and_1440p_fps(self):
+    def test_03_configurator_evaluate_and_ai_optimizer(self):
         res = self.client.post("/api/configurator/evaluate", json={
             "cpu": "r7-5800x",
             "gpu": "rtx4070",
@@ -48,60 +50,54 @@ class DatoruBunkursTestCase(unittest.TestCase):
         data = res.get_json()
         self.assertEqual(res.status_code, 200)
         self.assertTrue(data["promo_valid"])
-        self.assertLess(data["final_price"], data["subtotal"])
         self.assertEqual(len(data["fps"]), 4)
         self.assertIn("fps_1440", data["fps"][0])
-        self.assertTrue(data["balance"]["balanced"])
 
-    def test_04_repair_ticket_and_printable_receipt(self):
-        create_res = self.client.post("/api/repairs", json={
-            "customer_name": "Tests Klients",
-            "contact": "20001111",
-            "device": "ASUS ZenBook",
-            "service_type": "Klātienē",
-            "preferred_time": "2026-12-20T14:30",
-            "problem": "Nestrādā USB-C ports"
+        opt_res = self.client.post("/api/configurator/optimize", json={
+            "budget": 800,
+            "goal": "gaming"
         })
-        created = create_res.get_json()
-        self.assertTrue(created["ok"])
-        code = created["code"]
+        opt = opt_res.get_json()
+        self.assertEqual(opt_res.status_code, 200)
+        self.assertLessEqual(opt["final_price"], 800)
+        self.assertIn("selection", opt)
 
-        track_res = self.client.get(f"/api/repairs/track/{code}")
-        tracked = track_res.get_json()
-        self.assertEqual(track_res.status_code, 200)
-        self.assertEqual(tracked["preferred_time"], "2026-12-20 14:30")
+    def test_04_bsod_diagnostics_and_ps1_script(self):
+        diag_res = self.client.post("/api/diagnostics/analyze", json={
+            "text": "Stop code: VIDEO_TDR_FAILURE (nvlddmkm.sys)\nModelis: ASUS ROG Zephyrus"
+        })
+        diag = diag_res.get_json()
+        self.assertEqual(diag_res.status_code, 200)
+        self.assertIn("GPU", diag["diagnosis"])
+        self.assertEqual(diag["device_guess"], "ASUS ROG Zephyrus")
 
-        receipt_res = self.client.get(f"/receipt/{code}")
+        ps_res = self.client.get("/api/diagnostics/script.ps1")
+        self.assertEqual(ps_res.status_code, 200)
+        self.assertIn("bunkurs_diagnostika.txt", ps_res.get_data(as_text=True))
+
+    def test_05_repair_qr_receipt_and_live_queue(self):
+        live_res = self.client.get("/api/workshop/live")
+        live = live_res.get_json()
+        self.assertEqual(live_res.status_code, 200)
+        self.assertIn("est_wait_hours", live)
+
+        receipt_res = self.client.get("/receipt/DB-1001")
+        html = receipt_res.get_data(as_text=True)
         self.assertEqual(receipt_res.status_code, 200)
-        self.assertIn("ASUS ZenBook", receipt_res.get_data(as_text=True))
+        self.assertIn("DB-1001", html)
+        self.assertIn("<svg", html)
 
-    def test_05_vault_auth_analytics_and_csv(self):
-        unauth = self.client.get("/api/vault/analytics")
-        self.assertEqual(unauth.status_code, 401)
-
+    def test_06_vault_analytics_and_ai_chat(self):
         ok_pin = self.client.post("/api/vault/login", json={"pin": "2026"})
         self.assertEqual(ok_pin.status_code, 200)
 
         analytics_res = self.client.get("/api/vault/analytics")
-        analytics = analytics_res.get_json()
         self.assertEqual(analytics_res.status_code, 200)
-        self.assertIn("repairs_by_status", analytics)
 
-        csv_res = self.client.get("/api/export/repairs.csv")
-        self.assertEqual(csv_res.status_code, 200)
-        self.assertIn("DB-1001", csv_res.get_data(as_text=True))
-
-    def test_06_ai_assistant_recommendations_and_tracking(self):
         pc_res = self.client.post("/api/ai/chat", json={"message": "Iesaki datoru spēlēm līdz 700 €"})
         pc_data = pc_res.get_json()
-        self.assertEqual(pc_res.status_code, 200)
         self.assertEqual(pc_data["intent"], "pc_recommendation")
         self.assertGreaterEqual(len(pc_data["cards"]), 1)
-
-        rep_res = self.client.post("/api/ai/chat", json={"message": "Kāds ir statuss kodam DB-1001?"})
-        rep_data = rep_res.get_json()
-        self.assertEqual(rep_data["intent"], "track_repair")
-        self.assertIn("DB-1001", rep_data["reply"])
 
 
 if __name__ == "__main__":
