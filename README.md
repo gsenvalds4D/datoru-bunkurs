@@ -1,15 +1,12 @@
-# Datoru Bunkurs
+# Datoru Bunkurs — 3D Datoru Veikals, Konfigurators un Servisa Sistēma
 
-Tīmekļa lietotne datoru tirdzniecības un servisa darbnīcas pārvaldībai ar iebūvētu **Bunkurs AI** asistentu, datoru konfiguratoru un PIN aizsargātu meistara darba zonu.
+**Autors:** Guntis Šenvalds  
+**Gads:** 2026
 
-## Galvenās funkcijas
-* **Datoru veikals:** katalogs ar meklēšanu, cenu kārtošanu, datoru salīdzināšanu un rezervāciju ar atlaižu kodiem (`BUNKURS10`, `SKOLA15`).
-* **PC Konfigurators:** individuālas komplektācijas izvēle ar automātisku jaudas patēriņa (W), saderības un cenas aprēķinu.
-* **Remonts & Attālināti:** pieteikumi, pakalpojumu cenrādis, izmaksu kalkulators un 3 posmu statusa izsekošana (`DB-XXXX`).
-* **Bunkurs AI Asistents:** palīgs datoru piemeklēšanai pēc budžeta, problēmu diagnostikai un statusu pārbaudei.
-* **Meistara Seifs:** PIN (`2026`) aizsargāts vadības centrs pasūtījumu apstrādei, CSV atskaitēm un diagnostikas komandām.
+## Projekta apraksts
+Pilna cikla tīmekļa lietotne datoru un komponenšu tirdzniecībai, servisa diagnostikai, 3D aparatūras vizualizācijai (Three.js / WebGL) un drošai failu apmaiņai (*Datu Seifs*).
 
-## Palaišana lokāli
-1. `pip install -r requirements.txt`
-2. `python app.py`
-3. Atver pārlūkprogrammā `http://127.0.0.1:5000`
+## Projekta moduļi
+* pp.py, database.py, dmin_tools.py — Python / Flask serveris, SQLite datubāze, Telegram paziņojumi un .ZIP rezerves kopijas.
+* static/core3d.js, static/pc3d.js, static/showroom3d.js, static/shelf3d.js, static/lab3d.js, static/tradein3d.js — 3D aparatūras modeļi un interaktīvie stendi.
+* static/store_tools.js, static/promo_badges.js — FPS veiktspējas simulators, saderības pārbaude un Latvijas pakomātu izvēle.

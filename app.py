@@ -31,6 +31,7 @@ except ImportError:
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+init_db()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
