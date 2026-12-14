@@ -1,6 +1,6 @@
-venv/
-.venv/
 __pycache__/
 *.pyc
-*.db
-.DS_Store
+bunkurs.db
+uploads/*
+!uploads/.gitkeep
+.env

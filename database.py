@@ -1,8 +1,10 @@
 import os
 import sqlite3
 from datetime import datetime
+from werkzeug.security import generate_password_hash
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datoru_bunkurs.db")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "bunkurs.db")
 
 
 def get_db():
@@ -11,15 +13,35 @@ def get_db():
     return conn
 
 
+def _ensure_column(cur, table: str, column: str, definition: str):
+    cols = [r[1] for r in cur.execute(f"PRAGMA table_info({table})").fetchall()]
+    if column not in cols:
+        cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def init_db():
     conn = get_db()
     cur = conn.cursor()
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            phone TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'customer',
+            created_at TEXT NOT NULL
+        )
+    """)
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS pcs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             category TEXT NOT NULL,
+            item_type TEXT NOT NULL DEFAULT 'Dators',
+            is_new INTEGER NOT NULL DEFAULT 0,
             specs TEXT NOT NULL,
             condition TEXT NOT NULL,
             price REAL NOT NULL,
@@ -31,6 +53,7 @@ def init_db():
     cur.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
             pc_id INTEGER,
             custom_title TEXT DEFAULT '',
             promo_code TEXT DEFAULT '',
@@ -39,14 +62,14 @@ def init_db():
             contact TEXT NOT NULL,
             note TEXT,
             status TEXT NOT NULL DEFAULT 'Jauns',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (pc_id) REFERENCES pcs (id)
+            created_at TEXT NOT NULL
         )
     """)
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS repairs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
             code TEXT UNIQUE NOT NULL,
             customer_name TEXT NOT NULL,
             contact TEXT NOT NULL,
@@ -54,9 +77,39 @@ def init_db():
             service_type TEXT NOT NULL,
             problem TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'Gaida',
-            price REAL NOT NULL DEFAULT 0,
+            price REAL DEFAULT 0,
             tech_note TEXT DEFAULT '',
             preferred_time TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS vault_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ticket_code TEXT UNIQUE NOT NULL,
+            user_id INTEGER NOT NULL,
+            service_name TEXT NOT NULL,
+            original_filename TEXT DEFAULT '',
+            stored_filename TEXT DEFAULT '',
+            file_size INTEGER DEFAULT 0,
+            file_sha256 TEXT DEFAULT '',
+            archive_info TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            price REAL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Saņemts',
+            admin_reply TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            author TEXT NOT NULL,
+            service_used TEXT NOT NULL,
+            rating INTEGER NOT NULL DEFAULT 5,
+            comment TEXT NOT NULL,
             created_at TEXT NOT NULL
         )
     """)
@@ -73,17 +126,6 @@ def init_db():
     """)
 
     cur.execute("""
-        CREATE TABLE IF NOT EXISTS reviews (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            author TEXT NOT NULL,
-            service_used TEXT NOT NULL,
-            rating INTEGER NOT NULL,
-            comment TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )
-    """)
-
-    cur.execute("""
         CREATE TABLE IF NOT EXISTS ai_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_message TEXT NOT NULL,
@@ -93,71 +135,74 @@ def init_db():
         )
     """)
 
-    migrations = [
-        "ALTER TABLE pcs ADD COLUMN warranty TEXT NOT NULL DEFAULT '12 mēnešu garantija'",
-        "ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'Jauns'",
-        "ALTER TABLE orders ADD COLUMN custom_title TEXT DEFAULT ''",
-        "ALTER TABLE orders ADD COLUMN promo_code TEXT DEFAULT ''",
-        "ALTER TABLE orders ADD COLUMN final_price REAL DEFAULT 0",
-        "ALTER TABLE repairs ADD COLUMN tech_note TEXT DEFAULT ''",
-        "ALTER TABLE repairs ADD COLUMN preferred_time TEXT DEFAULT ''"
-    ]
-    for sql in migrations:
-        try:
-            cur.execute(sql)
-        except sqlite3.OperationalError:
-            pass
+    # Droša esošās DB shēmas papildināšana
+    _ensure_column(cur, "pcs", "item_type", "TEXT NOT NULL DEFAULT 'Dators'")
+    _ensure_column(cur, "pcs", "is_new", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "pcs", "warranty", "TEXT NOT NULL DEFAULT '12 mēnešu garantija'")
+    _ensure_column(cur, "orders", "user_id", "INTEGER")
+    _ensure_column(cur, "orders", "custom_title", "TEXT DEFAULT ''")
+    _ensure_column(cur, "orders", "promo_code", "TEXT DEFAULT ''")
+    _ensure_column(cur, "orders", "final_price", "REAL DEFAULT 0")
+    _ensure_column(cur, "orders", "status", "TEXT NOT NULL DEFAULT 'Jauns'")
+    _ensure_column(cur, "repairs", "user_id", "INTEGER")
+    _ensure_column(cur, "repairs", "tech_note", "TEXT DEFAULT ''")
+    _ensure_column(cur, "repairs", "preferred_time", "TEXT DEFAULT ''")
 
-    cur.execute("SELECT COUNT(*) FROM pcs")
-    if cur.fetchone()[0] == 0:
-        sample_pcs = [
-            ("Starter eSports PC", "Spēlēm", "Intel Core i5-10400F | GTX 1660 Super 6GB | 16GB RAM | 500GB SSD", "Lietots, iztīrīts no putekļiem, Windows 11 Pro", 430, "available", "12 mēnešu garantija"),
-            ("Lenovo ThinkPad T14 Gen 2", "Darbam", "Intel Core i5-1135G7 | 16GB RAM | 512GB NVMe | 14\" FHD IPS", "Lietots, baterija 89%, oriģinālais USB-C lādētājs", 350, "available", "12 mēnešu garantija"),
-            ("Bunkurs Gaming Pro RTX", "Spēlēm", "Ryzen 5 5600X | RTX 3060 Ti 8GB | 16GB DDR4 3200MHz | 1TB NVMe SSD", "Atjaunots, jauna termopasta, pilns stresa tests", 680, "available", "24 mēnešu garantija"),
-            ("Dell Latitude 5520 Business", "Darbam", "Intel Core i7-1185G7 | 16GB RAM | 512GB NVMe | 15.6\" FHD", "Biznesa klase, izgaismota klaviatūra, Windows 11 Pro", 410, "available", "12 mēnešu garantija"),
-            ("Bunkurs Ultra 4K Creator", "Darbstacija", "Ryzen 7 5800X | RTX 4060 8GB | 32GB DDR4 | 1TB NVMe + 2TB HDD", "Paredzēts 3D modelēšanai, video montāžai un spēlēm", 890, "available", "24 mēnešu garantija"),
-            ("Apex Budget Ryzen PC", "Spēlēm", "Ryzen 5 3600 | RX 6600 8GB | 16GB RAM | 512GB NVMe SSD", "Klusa dzesēšana, jauns korpuss ar rūdīto stiklu", 475, "available", "12 mēnešu garantija")
-        ]
-        cur.executemany(
-            "INSERT INTO pcs (name, category, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            sample_pcs
-        )
-
-    cur.execute("SELECT COUNT(*) FROM repairs")
-    if cur.fetchone()[0] == 0:
+    # Sākotnējie lietotāji (administrators un testa klients)
+    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
-        sample_repairs = [
-            ("DB-1001", "Jānis B.", "29111222", "ASUS ROG Strix", "Klātienē", "Pārkarst spēlēs, jāmaina termopasta un jātīra", "Gatavs", 35, "Nomainīta MX-6 termopasta, iztīrīti radiatori. Temperatūra nokrita par 18°C.", "2026-12-12 14:00", now),
-            ("DB-1002", "Laura K.", "laura@example.lv", "HP Pavilion 15", "Attālināti", "Lēna darbība un draiveru kļūdas pēc atjauninājuma", "Procesā", 20, "Notiek sistēmas failu pārbaude un lieko fona procesu atslēgšana.", "2026-12-14 10:30", now),
-            ("DB-1003", "Mārtiņš V.", "26445566", "Lenovo Legion 5", "Klātienē", "Nepieciešama papildu 1TB NVMe SSD uzstādīšana un Windows migrācija", "Gaida", 25, "Gaida meistara apskati darbnīcā.", "2026-12-15 16:00", now)
-        ]
         cur.executemany(
-            "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            sample_repairs
+            "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("Galvenais Administrators", "admin@datorubunkurs.lv", "20002026", generate_password_hash("2026"), "admin", now),
+                ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash("parole123"), "customer", now)
+            ]
         )
 
-    cur.execute("SELECT COUNT(*) FROM vault_notes")
-    if cur.fetchone()[0] == 0:
-        sample_notes = [
-            ("Windows BSOD CRITICAL_PROCESS_DIED glābšana", "Windows", "Dators neielādējas, izmet zilo ekrānu pēc atjauninājuma.", "Palaist no Live USB, pārbaudīt diska veselību un atjaunot sistēmas failus bez lietotāja datu dzēšanas.", "chkdsk C: /f /r && sfc /scannow /offbootdir=C:\\ /offwindir=C:\\Windows"),
-            ("Attālināta tīkla un DNS diagnostika klientam", "Tīkls", "Pēc VPN vai rūtera maiņas nestrādā pārlūks, bet ping uz 8.8.8.8 iet.", "Notīrīt DNS kešatmiņu, atiestatīt Winsock soketus un pārbaudīt maršrutēšanu.", "ipconfig /flushdns && netsh winsock reset && tracert 1.1.1.1"),
-            ("Videokartes draiveru tīra pārinstalēšana (DDU)", "Aparatūra", "Spēlēs mirgo tekstūras vai draiveris pārstāj atbildēt (TDR kļūda).", "Ieiet Safe Mode, ar DDU pilnībā iztīrīt vecos GPU draiverus un uzlikt WHQL versiju.", "shutdown /r /o /f /t 0")
-        ]
+    # Sākotnējais veikala katalogs (gan jauni, gan lietoti datori un detaļas)
+    if cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO vault_notes (title, category, symptoms, solution, command) VALUES (?, ?, ?, ?, ?)",
-            sample_notes
+            "INSERT INTO pcs (name, category, item_type, is_new, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, ?, 'available', ?)",
+            [
+                ("Bunkurs Apex RTX 4070 Ultra", "Spēlēm", "Dators", 1, "Intel Core i7-13700F | RTX 4070 12GB | 32GB DDR5 | 1TB NVMe", "Pilnīgi jauns, rūpnīcas komplektācija + Windows 11 Pro", 1340, "24 mēnešu garantija"),
+                ("Bunkurs Gaming Pro RTX", "Spēlēm", "Dators", 0, "Ryzen 5 5600X | RTX 3060 Ti 8GB | 16GB DDR4 | 1TB NVMe SSD", "Pārbaudīts, svaiga Arctic MX-6 termopasta, Windows 11", 680, "12 mēnešu garantija"),
+                ("Bunkurs Office Silent G4", "Darbam", "Dators", 0, "Intel Core i5-12400 | 16GB DDR4 | 512GB NVMe SSD | Wi-Fi 6", "Kluss biroja dators, teicams vizuālais stāvoklis", 390, "12 mēnešu garantija"),
+                ("Bunkurs Workstation X", "Darbstacija", "Dators", 1, "Ryzen 7 5800X | RTX 4060 8GB | 32GB RAM | 2TB NVMe + 2TB HDD", "Jauna darbstacija video montāžai un 3D modelēšanai", 980, "24 mēnešu garantija"),
+                ("NVIDIA GeForce RTX 4060 8GB OC", "Komponentes", "Komponente", 1, "8GB GDDR6 | DLSS 3 | Dual-Fan dzesēšana | PCIe 4.0", "Jauna videokarte oriģinālajā iepakojumā", 315, "24 mēnešu garantija"),
+                ("AMD Ryzen 5 5600X + B550 komplekts", "Komponentes", "Komponente", 0, "6 kodoli / 12 plūsmas | MSI B550M Pro | Wraith dzesētājs", "Lietots, pārbaudīts stresa testā bez kļūdām", 185, "6 mēnešu garantija"),
+                ("Kingston Fury 32GB (2x16GB) DDR4", "Komponentes", "Komponente", 1, "3600MHz CL16 | XMP 2.0 | Zema profila radiatori", "Jauns operatīvās atmiņas komplekts", 82, "24 mēnešu garantija"),
+                ("Samsung 980 PRO 1TB NVMe SSD", "Komponentes", "Komponente", 0, "PCIe Gen4 x4 | Līdz 7000 MB/s | SMART veselība 98%", "Lietots, mazs darba stundu skaits, notīrīts", 65, "6 mēnešu garantija")
+            ]
         )
 
-    cur.execute("SELECT COUNT(*) FROM reviews")
-    if cur.fetchone()[0] == 0:
-        sample_reviews = [
-            ("Edgars L.", "Bunkurs Gaming Pro RTX", 5, "Dators sagatavots ideāli — kabeļi sakārtoti, stresa testi izieti un CS2 iet bez jebkādas aiztures. Iesaku!", "2026-12-08"),
-            ("Kristīne M.", "Attālinātā palīdzība", 5, "15 minūšu laikā pieslēdzās caur AnyDesk, iztīrīja vīrusus un paātrināja portatīvo datoru darbam.", "2026-12-10"),
-            ("Rihards P.", "Termopastas maiņa un apkope", 5, "Pēc tīrīšanas portatīvais vairs nekarst un ventilatori strādā gandrīz nedzirdami. Ļoti caurspīdīgas cenas.", "2026-12-11")
-        ]
+    if cur.execute("SELECT COUNT(*) FROM repairs").fetchone()[0] == 0:
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        cur.executemany(
+            "INSERT INTO repairs (user_id, code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (2, "DB-1001", "Jānis Bērziņš", "26123456", "ASUS TUF Gaming F15", "Klātienē", "Dators pārkarst spēlēs un skaļi rūc ventilatori", "Procesā", 30, "Iztīrīta dzesēšanas sistēma, nomainīta termopasta.", "2026-12-15 14:00", now),
+                (None, "DB-1002", "Laura Ozola", "laura@epasts.lv", "Dell Latitude 5420", "Attālināti", "Lēna Windows darbība un reklāmprogrammas", "Gatavs", 20, "Veikta attālinātā tīrīšana caur AnyDesk, sistēma optimizēta.", "2026-12-14 11:30", now)
+            ]
+        )
+
+    if cur.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == 0:
         cur.executemany(
             "INSERT INTO reviews (author, service_used, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
-            sample_reviews
+            [
+                ("Edgars M.", "Bunkurs Gaming Pro RTX", 5, "Pasūtīju caur savu kontu, saņēmu ar stresa testa sertifikātu. CS2 lido uz 280+ FPS!", "2026-12-10"),
+                ("Sintija V.", "Seifs & Datu atgūšana (.RAR)", 5, "Augšupielādēju svarīgu arhīvu ar aizmirstu paroli, meistars ātri atjaunoja piekļuvi datiem.", "2026-12-12"),
+                ("Rihards K.", "RTX 4060 + SSD pasūtījums", 5, "Lieliski, ka vienā veikalā var nopirkt gan jaunas detaļas, gan pārbaudītus lietotus datorus.", "2026-12-13")
+            ]
+        )
+
+    if cur.execute("SELECT COUNT(*) FROM vault_notes").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO vault_notes (title, category, symptoms, solution, command) VALUES (?, ?, ?, ?, ?)",
+            [
+                ("Bojātu Windows sistēmas failu atjaunošana", "Windows", "Zilie ekrāni (BSOD), nestrādā Start izvēlne vai Windows Update", "Palaist DISM attēla labošanu un SFC skenēšanu administratora režīmā.", "DISM /Online /Cleanup-Image /RestoreHealth && sfc /scannow"),
+                ("Tīkla savienojuma un DNS pilna atiestatīšana", "Tīkls", "Nav interneta pēc VPN vai DNS kļūda pārlūkā", "Notīrīt DNS kešatmiņu un atiestatīt Winsock katalogu.", "ipconfig /flushdns && netsh winsock reset && netsh int ip reset"),
+                ("SSD veselības un SMART statusa pārbaude", "Aparatūra", "Dators bremzē diska operācijās, aizdomas par SSD nolietojumu", "Pārbaudīt fizisko disku veselības statusu ar PowerShell.", "Get-PhysicalDisk | Select FriendlyName, MediaType, HealthStatus, OperationalStatus")
+            ]
         )
 
     conn.commit()
@@ -168,15 +213,10 @@ def get_stats():
     conn = get_db()
     available_pcs = conn.execute("SELECT COUNT(*) FROM pcs WHERE status = 'available'").fetchone()[0]
     completed_repairs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
-    active_repairs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status != 'Gatavs'").fetchone()[0]
-    ai_queries = conn.execute("SELECT COUNT(*) FROM ai_logs").fetchone()[0]
-    rev_row = conn.execute("SELECT ROUND(AVG(rating), 1) AS avg_r, COUNT(*) AS cnt FROM reviews").fetchone()
+    avg_rating = conn.execute("SELECT COALESCE(AVG(rating), 5.0) FROM reviews").fetchone()[0]
     conn.close()
     return {
         "available_pcs": available_pcs,
-        "completed_repairs": completed_repairs + 142,
-        "active_repairs": active_repairs,
-        "ai_queries": ai_queries,
-        "avg_rating": rev_row["avg_r"] or 5.0,
-        "review_count": rev_row["cnt"]
+        "completed_repairs": completed_repairs + 140,
+        "avg_rating": round(float(avg_rating), 1)
     }
