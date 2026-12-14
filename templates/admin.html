@@ -18,7 +18,7 @@
             </div>
         </div>
         <div class="header-tools">
-            <a href="/" class="btn-outline-sm" style="text-decoration:none;">&larr; Atvērt publisko veikalu</a>
+            <a href="/" class="btn-outline-sm">&larr; Atvērt publisko veikalu</a>
             <button id="admin-logout-btn" class="btn-danger-sm hidden" type="button">Izrakstīties</button>
         </div>
     </header>
@@ -31,7 +31,7 @@
             <form id="admin-login-form">
                 <label>Lietotājvārds vai e-pasts</label>
                 <input type="text" id="adm-user" value="admin" required>
-                <label>Parole / PIN</label>
+                <label>Parole</label>
                 <input type="password" id="adm-pass" placeholder="Ievadi paroli..." required>
                 <button type="submit" style="width:100%;">Ielogoties vadības panelī</button>
             </form>
@@ -41,8 +41,8 @@
         <section id="admin-dashboard" class="hidden">
             <div class="vault-topbar">
                 <div>
-                    <h2>Klientu pasūtījumi, preču foto un Seifa faili</h2>
-                    <p class="muted small">Pievieno savus lietotos datorus un detaļas ar foto, pārvaldi cenas un redzi klientu pasūtījumus.</p>
+                    <h2>Klientu pasūtījumi, preču galerija un Seifa faili</h2>
+                    <p class="muted small">Pievieno savus lietotos datorus un detaļas (līdz 5 foto vienai precei), pārvaldi cenas un redzi rēķinus.</p>
                 </div>
                 <div class="inline-form">
                     <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
@@ -69,10 +69,10 @@
                 </div>
             </div>
 
-            <!-- 1. PIEVIENOT JAUNU VAI LIETOTU PRECI AR FOTO + KATALOGA REDIĢĒŠANA -->
+            <!-- 1. PIEVIENOT PRECI AR VAIRĀKĀM FOTOGRĀFIJĀM + KATALOGS -->
             <div class="two-col">
                 <div class="card">
-                    <h3>1. Pievienot preci veikalam (ar fotogrāfiju)</h3>
+                    <h3>1. Pievienot preci veikalam (līdz 5 fotogrāfijām)</h3>
                     <form id="adm-add-pc-form">
                         <label>Preces nosaukums *</label>
                         <input type="text" id="adm-pc-name" placeholder="Piem., MSI RTX 3070 Ventus 2X 8GB" required>
@@ -135,22 +135,32 @@
                             </div>
                         </div>
 
-                        <label>Preces fotogrāfija (JPG, PNG, WEBP)</label>
-                        <input type="file" id="adm-pc-img" accept=".jpg,.jpeg,.png,.webp">
+                        <label>Preces fotogrāfijas (vari iezīmēt 1 līdz 5 bildes uzreiz)</label>
+                        <input type="file" id="adm-pc-imgs" accept=".jpg,.jpeg,.png,.webp" multiple>
 
                         <button type="submit">Publicēt veikalā</button>
                     </form>
                 </div>
 
-                <div class="card">
-                    <h3>2. Esošais veikala katalogs (Labot cenu / atlikumu / foto)</h3>
-                    <div id="adm-pcs-list" style="max-height: 540px; overflow-y: auto;"></div>
+                <div>
+                    <div class="card">
+                        <h3>2. Esošais veikala katalogs (Labot cenu / atlikumu / foto)</h3>
+                        <div id="adm-pcs-list" style="max-height: 410px; overflow-y: auto;"></div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Drošība: Nomainīt Administratora paroli</h3>
+                        <form id="adm-pass-form" class="inline-form">
+                            <input type="password" id="adm-new-pass" placeholder="Jaunā admin parole (min. 4 simboli)..." style="flex:1; margin-bottom:0;" required>
+                            <button type="submit" class="btn-outline">Saglabāt paroli</button>
+                        </form>
+                    </div>
                 </div>
             </div>
 
             <!-- 3. KO KLIENTI IR PASŪTĪJUŠI -->
             <div class="card">
-                <h3>3. Veikala pasūtījumi (Grozs un tiešie pasūtījumi)</h3>
+                <h3>3. Veikala pasūtījumi un drukājamie rēķini</h3>
                 <div id="adm-orders-list"></div>
             </div>
 
@@ -162,7 +172,7 @@
 
             <!-- 5. KLIENTU AUGŠUPIELĀDĒTIE FAILI & SEIFA PIEPRASĪJUMI -->
             <div class="card">
-                <h3>5. Seifa pakalpojumi un klientu augšupielādētie faili (.RAR / .ZIP / .7z)</h3>
+                <h3>5. Seifa pakalpojumi, klientu faili (.RAR / .ZIP) un atbildes faila nosūtīšana</h3>
                 <div id="adm-vault-list"></div>
             </div>
 
@@ -205,8 +215,8 @@
                 <input type="text" id="edit-pc-cond">
                 <label>Garantija</label>
                 <input type="text" id="edit-pc-warr">
-                <label>Nomainīt vai pievienot fotogrāfiju (neobligāti)</label>
-                <input type="file" id="edit-pc-img" accept=".jpg,.jpeg,.png,.webp">
+                <label>Ielādēt jaunas fotogrāfijas (1–5 bildes, aizstās esošās)</label>
+                <input type="file" id="edit-pc-imgs" accept=".jpg,.jpeg,.png,.webp" multiple>
                 <div class="modal-actions">
                     <button type="submit">Saglabāt izmaiņas</button>
                     <button type="button" id="edit-pc-cancel" class="btn-outline">Atcelt</button>
@@ -249,10 +259,7 @@
             const res = await fetch("/api/admin/login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    username: $("#adm-user").value,
-                    password: $("#adm-pass").value
-                })
+                body: JSON.stringify({ username: $("#adm-user").value, password: $("#adm-pass").value })
             });
             const data = await res.json();
             if (data.ok) {
@@ -262,6 +269,22 @@
                 checkAdmin();
             } else {
                 $("#adm-login-err").textContent = data.error;
+            }
+        });
+
+        $("#adm-pass-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const res = await fetch("/api/admin/change-password", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ new_password: $("#adm-new-pass").value })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                $("#adm-new-pass").value = "";
+                toast("Administratora parole veiksmīgi nomainīta!");
+            } else {
+                toast(data.error || "Kļūda mainot paroli", "error");
             }
         });
 
@@ -292,7 +315,7 @@
                         <div>
                             <strong>${p.name}</strong> — <span class="price-tag" style="font-size:0.95rem;">${p.price} &euro;</span>
                             <div class="small muted">
-                                ${p.is_new ? "Jauns" : `Lietots (${p.grade})`} &bull; Atlikums: <strong>${p.stock_qty} gab.</strong> &bull; ${p.status === "available" ? "Pieejams" : "Pārdots"}
+                                ${p.is_new ? "Jauns" : `Lietots (${p.grade})`} &bull; Atlikums: <strong>${p.stock_qty} gab.</strong> &bull; Foto: ${(p.gallery || []).length}
                             </div>
                         </div>
                     </div>
@@ -308,16 +331,19 @@
                 <div class="vault-item">
                     <div class="pc-top" style="flex-wrap:wrap;">
                         <div>
-                            <strong>${o.pc_name}</strong>
+                            <strong>#DB-ORD-${o.id} &mdash; ${o.pc_name}</strong>
                             <span class="badge">${o.delivery_method || "Saņemšana klātienē"}</span>
+                            <span class="badge">${o.payment_method || "Apmaksa saņemot"}</span>
                             <strong class="price-tag" style="font-size:1rem; margin-left:0.4rem;">${o.pc_price} &euro;</strong>
                         </div>
-                        <span class="badge">${o.status}</span>
+                        <div class="inline-form">
+                            <span class="badge">${o.status}</span>
+                            <a href="/order/${o.id}" target="_blank" class="btn-outline-sm">Pavadzīme / Rēķins</a>
+                        </div>
                     </div>
                     <div class="small" style="margin-top:0.35rem;">
                         Klients: <strong>${o.customer_name}</strong> &bull; Kontakti: ${o.contact}
                         ${o.user_email ? `&bull; Konts: <code>${o.user_email}</code>` : ""}
-                        ${o.promo_code ? `&bull; Kods: <strong>${o.promo_code}</strong>` : ""}
                     </div>
                     <div class="muted small">Piezīme: ${o.note || "Nav"} &bull; ${o.created_at}</div>
                     <div class="inline-form" style="margin-top:0.5rem;">
@@ -334,7 +360,7 @@
                             ${t.photo_filename ? `<a href="/static/product_images/${t.photo_filename}" target="_blank"><img src="/static/product_images/${t.photo_filename}" style="width:56px; height:56px; object-fit:cover; border-radius:8px;"></a>` : ""}
                             <div>
                                 <strong>${t.item_title}</strong> &mdash; Klients vēlas: <strong class="price-tag" style="font-size:0.95rem;">${t.desired_price} &euro;</strong>
-                                <div class="small muted">Parametri: ${t.specs} (${t.condition_note || "Nav piezīmes"})</div>
+                                <div class="small muted">Parametri: ${t.specs}</div>
                                 <div class="small">Klients: <strong>${t.customer_name}</strong> (${t.contact}) &bull; ${t.created_at}</div>
                             </div>
                         </div>
@@ -350,7 +376,7 @@
                         <button class="btn-outline-sm" onclick="saveTradeIn(${t.id})">Saglabāt</button>
                     </div>
                 </div>
-            `).join("") : `<p class="muted small">Nav Trade-in piedāvājumu no klientiem.</p>`;
+            `).join("") : `<p class="muted small">Nav Trade-in piedāvājumu.</p>`;
 
             $("#adm-vault-list").innerHTML = d.vault_requests.length ? d.vault_requests.map((v) => `
                 <div class="vault-item">
@@ -364,17 +390,23 @@
                     <div class="small" style="margin-top:0.35rem;">
                         Klients: <strong>${v.customer_name}</strong> (${v.customer_email} / ${v.customer_phone}) &bull; ${v.created_at}
                     </div>
-                    <div class="small">Fails: <strong>${v.original_filename || "Nav pievienots"}</strong> &bull; <code>${v.archive_info}</code></div>
+                    <div class="small">Klienta fails: <strong>${v.original_filename || "Nav"}</strong> &bull; <code>${v.archive_info}</code></div>
+                    ${v.reply_original_filename ? `<div class="small" style="color:var(--success);">Atpakaļ nosūtītais fails klientam: <strong>${v.reply_original_filename}</strong></div>` : ""}
                     <div class="muted small">Klienta komentārs: ${v.notes || "Nav"}</div>
                     <div class="inline-form" style="margin-top:0.55rem;">
-                        ${v.stored_filename ? `<a href="/api/admin/uploads/${v.id}" class="btn-outline-sm" style="text-decoration:none;">&#8681; Lejupielādēt failu</a>` : ""}
-                        <select id="vst-${v.id}" style="max-width:160px;">
+                        ${v.stored_filename ? `<a href="/api/admin/uploads/${v.id}" class="btn-outline-sm">&#8681; Lejupielādēt klienta failu</a>` : ""}
+                        <select id="vst-${v.id}" style="max-width:150px;">
                             <option ${v.status === "Saņemts" ? "selected" : ""}>Saņemts</option>
                             <option ${v.status === "Analizē" ? "selected" : ""}>Analizē</option>
                             <option ${v.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
                         </select>
                         <input type="text" id="vrep-${v.id}" value="${(v.admin_reply || "").replace(/"/g, "&quot;")}" placeholder="Atbilde / piekļuves atslēga klientam...">
-                        <button class="btn-outline-sm" onclick="saveVaultReq(${v.id})">Saglabāt</button>
+                        <label class="btn-outline-sm" style="margin:0; cursor:pointer;">
+                            + Atbildes fails
+                            <input type="file" id="vfile-${v.id}" class="hidden">
+                        </label>
+                        <button class="btn-outline-sm" onclick="saveVaultReq(${v.id})">Nosūtīt klientam</button>
+                        <button class="btn-danger-sm" onclick="purgeVaultFiles(${v.id})">Dzēst failus</button>
                     </div>
                 </div>
             `).join("") : `<p class="muted small">Nav augšupielādētu Seifa failu.</p>`;
@@ -384,7 +416,7 @@
                     <div style="flex:1;">
                         <div class="pc-top">
                             <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
-                            <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">QR Akts</a>
+                            <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm">QR Akts</a>
                         </div>
                         <div class="small">${r.device} [${r.service_type}]: ${r.problem}</div>
                         <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" style="margin-top:0.4rem;">
@@ -415,15 +447,15 @@
             fd.append("condition", $("#adm-pc-cond").value);
             fd.append("warranty", $("#adm-pc-warr").value);
             fd.append("price", $("#adm-pc-price").value);
-            if ($("#adm-pc-img").files.length > 0) {
-                fd.append("image", $("#adm-pc-img").files[0]);
+            for (const f of $("#adm-pc-imgs").files) {
+                fd.append("images", f);
             }
 
             const res = await fetch("/api/pcs", { method: "POST", body: fd });
             const data = await res.json();
             if (data.ok) {
                 e.target.reset();
-                toast("Prece ar attēlu pievienota veikalam!");
+                toast("Prece ar galeriju pievienota veikalam!");
                 loadOverview();
             } else {
                 toast(data.error || "Kļūda saglabājot preci", "error");
@@ -441,7 +473,7 @@
             $("#edit-pc-specs").value = p.specs;
             $("#edit-pc-cond").value = p.condition;
             $("#edit-pc-warr").value = p.warranty;
-            $("#edit-pc-img").value = "";
+            $("#edit-pc-imgs").value = "";
             $("#edit-pc-modal").classList.remove("hidden");
         }
 
@@ -458,8 +490,8 @@
             fd.append("specs", $("#edit-pc-specs").value);
             fd.append("condition", $("#edit-pc-cond").value);
             fd.append("warranty", $("#edit-pc-warr").value);
-            if ($("#edit-pc-img").files.length > 0) {
-                fd.append("image", $("#edit-pc-img").files[0]);
+            for (const f of $("#edit-pc-imgs").files) {
+                fd.append("images", f);
             }
 
             const res = await fetch(`/api/pcs/${id}/edit`, { method: "POST", body: fd });
@@ -494,15 +526,21 @@
         }
 
         async function saveVaultReq(id) {
-            await fetch(`/api/admin/vault-requests/${id}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    status: $(`#vst-${id}`).value,
-                    admin_reply: $(`#vrep-${id}`).value
-                })
-            });
-            toast("Seifa pieprasījums atjaunināts!");
+            const fd = new FormData();
+            fd.append("status", $(`#vst-${id}`).value);
+            fd.append("admin_reply", $(`#vrep-${id}`).value);
+            const fileEl = $(`#vfile-${id}`);
+            if (fileEl && fileEl.files.length > 0) {
+                fd.append("reply_file", fileEl.files[0]);
+            }
+            await fetch(`/api/admin/vault-requests/${id}`, { method: "POST", body: fd });
+            toast("Atbilde un fails nosūtīts klientam!");
+            loadOverview();
+        }
+
+        async function purgeVaultFiles(id) {
+            await fetch(`/api/admin/vault-requests/${id}/purge`, { method: "POST" });
+            toast("Faili droši izdzēsti no servera!");
             loadOverview();
         }
 

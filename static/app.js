@@ -20,10 +20,6 @@ function showToast(message, type = "info") {
     }, 3400);
 }
 
-function copyText(text, label = "Teksts") {
-    navigator.clipboard.writeText(text).then(() => showToast(`${label} nokopēts!`, "success"));
-}
-
 function applySavedTheme() {
     const isLight = localStorage.getItem("db_theme") === "light";
     document.body.classList.toggle("light-theme", isLight);
@@ -36,11 +32,16 @@ $("#theme-toggle").addEventListener("click", () => {
     applySavedTheme();
 });
 
+$("#mobile-menu-toggle").addEventListener("click", () => {
+    $("#main-nav").classList.toggle("open");
+});
+
 function switchTab(target) {
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
     $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
-    $(`#tab-${target}`).classList.remove("hidden");
-    if (target === "reviews") loadReviews();
+    const panel = $(`#tab-${target}`);
+    if (panel) panel.classList.remove("hidden");
+    $("#main-nav").classList.remove("open");
     if (target === "account") refreshCustomerProfile();
     if (target === "vault") loadVaultServices();
 }
@@ -138,6 +139,7 @@ $("#cart-submit-btn").addEventListener("click", async () => {
         body: JSON.stringify({
             items: cart,
             delivery_method: $("#cart-delivery").value,
+            payment_method: $("#cart-payment").value,
             customer_name: $("#cart-name").value,
             contact: $("#cart-contact").value,
             promo_code: $("#cart-promo").value,
@@ -149,7 +151,8 @@ $("#cart-submit-btn").addEventListener("click", async () => {
         cart = [];
         saveCart();
         $("#cart-modal").classList.add("hidden");
-        showToast(`Groza pasūtījums pieņemts! Kopā: ${data.final_price} €`, "success");
+        showToast(`Pasūtījums #DB-ORD-${data.order_id} noformēts! Atveram rēķinu...`, "success");
+        if (data.order_id) window.open(`/order/${data.order_id}`, "_blank");
         loadPCs();
         loadStats();
         if (currentUser) refreshCustomerProfile();
@@ -233,8 +236,7 @@ async function refreshCustomerProfile() {
 
     if (!data.authenticated) {
         currentUser = null;
-        $("#auth-header-btn").textContent = "Ielogoties / Reģistrēties";
-        $("#nav-account-btn").textContent = "Mans profils";
+        $("#auth-header-btn").textContent = "Ielogoties / Profils";
         $("#account-logged-out").classList.remove("hidden");
         $("#account-logged-in").classList.add("hidden");
         $("#vault-guest-warn").classList.remove("hidden");
@@ -242,8 +244,7 @@ async function refreshCustomerProfile() {
     }
 
     currentUser = data.user;
-    $("#auth-header-btn").textContent = ` ${currentUser.name}`;
-    $("#nav-account-btn").textContent = `Profils (${currentUser.name.split(" ")[0]})`;
+    $("#auth-header-btn").textContent = ` ${currentUser.name.split(" ")[0]}`;
     $("#vault-guest-warn").classList.add("hidden");
 
     if (!$("#rep-name").value) $("#rep-name").value = currentUser.name;
@@ -259,11 +260,14 @@ async function refreshCustomerProfile() {
     $("#acc-orders-list").innerHTML = data.orders.length ? data.orders.map((o) => `
         <div class="vault-item">
             <div class="pc-top">
-                <strong>${o.item_name}</strong>
-                <span class="badge">${o.status}</span>
+                <strong>#DB-ORD-${o.id} — ${o.item_name}</strong>
+                <div class="inline-form">
+                    <span class="badge">${o.status}</span>
+                    <a href="/order/${o.id}" target="_blank" class="btn-outline-sm">Rēķins</a>
+                </div>
             </div>
             <div class="small muted">
-                Piegāde: ${o.delivery_method || "Klātienē"} &bull; Cena: <strong>${o.final_price || 0} &euro;</strong> &bull; ${o.created_at}
+                ${o.delivery_method} &bull; ${o.payment_method || "Apmaksa saņemot"} &bull; <strong>${o.final_price || 0} &euro;</strong>
             </div>
         </div>
     `).join("") : `<p class="muted small">Tev vēl nav veikala pasūtījumu.</p>`;
@@ -271,8 +275,9 @@ async function refreshCustomerProfile() {
     $("#acc-vault-list").innerHTML = data.vault_requests.length ? data.vault_requests.map((v) => `
         <div class="vault-item">
             <div class="pc-top"><strong>${v.ticket_code} — ${v.service_name}</strong><span class="badge">${v.status}</span></div>
-            <div class="small muted">Fails: <strong>${v.original_filename || "Nav"}</strong></div>
-            <div class="small">Atbilde: <em>${v.admin_reply || "Gaida apstrādi"}</em></div>
+            <div class="small muted">Augšupielādētais fails: <strong>${v.original_filename || "Nav"}</strong></div>
+            <div class="small">Speciālista atbilde: <em>${v.admin_reply || "Gaida apstrādi"}</em></div>
+            ${v.reply_stored_filename ? `<div style="margin-top:0.45rem;"><a href="/api/vault/download/${v.id}" class="btn-outline-sm">&#8681; Lejupielādēt atgūto failu (${v.reply_original_filename})</a></div>` : ""}
         </div>
     `).join("") : `<p class="muted small">Nav Seifa failu.</p>`;
 
@@ -288,13 +293,13 @@ async function refreshCustomerProfile() {
             <div><strong>${r.code} — ${r.device}</strong><div class="muted small">${r.problem}</div></div>
             <div class="inline-form">
                 <span class="badge">${r.status}</span>
-                <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">QR Kvīts</a>
+                <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm">QR Kvīts</a>
             </div>
         </div>
     `).join("") : `<p class="muted small">Nav remonta pieteikumu.</p>`;
 }
 
-// -------------------- TRADE-IN FORMA --------------------
+// -------------------- TRADE-IN & SEIFS --------------------
 
 $("#tradein-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -304,9 +309,7 @@ $("#tradein-form").addEventListener("submit", async (e) => {
     fd.append("item_title", $("#tr-title").value);
     fd.append("specs", $("#tr-specs").value);
     fd.append("desired_price", $("#tr-price").value || "0");
-    if ($("#tr-photo").files.length > 0) {
-        fd.append("photo", $("#tr-photo").files[0]);
-    }
+    if ($("#tr-photo").files.length > 0) fd.append("photo", $("#tr-photo").files[0]);
     const res = await fetch("/api/trade-ins", { method: "POST", body: fd });
     const data = await res.json();
     if (data.ok) {
@@ -314,11 +317,9 @@ $("#tradein-form").addEventListener("submit", async (e) => {
         e.target.reset();
         showToast("Trade-in pieteikums nosūtīts!", "success");
     } else {
-        showToast(data.error || "Kļūda nosūtot pieteikumu", "error");
+        showToast(data.error || "Kļūda", "error");
     }
 });
-
-// -------------------- SEIFS & DATU ATGŪŠANAS PAKALPOJUMI --------------------
 
 async function loadVaultServices() {
     const res = await fetch("/api/vault/services");
@@ -346,6 +347,7 @@ $("#vault-upload-form").addEventListener("submit", async (e) => {
     const fd = new FormData();
     fd.append("service_id", $("#vault-srv-select").value);
     fd.append("notes", $("#vault-notes").value);
+    fd.append("ownership_confirmed", $("#vault-ownership").checked ? "1" : "0");
     if ($("#vault-file-input").files.length > 0) {
         fd.append("archive_file", $("#vault-file-input").files[0]);
     }
@@ -365,21 +367,78 @@ $("#vault-upload-form").addEventListener("submit", async (e) => {
     }
 });
 
-// -------------------- VEIKALS (JAUNS / LIETOTS, FOTO, GROZS) --------------------
+// -------------------- VEIKALS & PRECES DETALIZĒTĀ GALERIJA --------------------
 
-function openImgLightbox(src, title) {
-    $("#img-modal-src").src = src;
-    $("#img-modal-title").textContent = title;
-    $("#img-modal").classList.remove("hidden");
+function openProductDetail(pcId) {
+    const pc = allPCsCache.find((p) => p.id === pcId);
+    if (!pc) return;
+    $("#pd-title").textContent = pc.name;
+    const gallery = (pc.gallery && pc.gallery.length) ? pc.gallery : (pc.image_filename ? [pc.image_filename] : []);
+
+    const mainImgHtml = gallery.length
+        ? `<img id="pd-main-img" src="/static/product_images/${gallery[0]}" alt="${pc.name}" style="width:100%; max-height:330px; object-fit:contain; background:#050914; border-radius:12px; border:1px solid var(--border);">`
+        : `<div style="height:180px; border-radius:12px; border:1px dashed var(--border); display:flex; align-items:center; justify-content:center; color:var(--muted);">Nav pievienota fotogrāfija</div>`;
+
+    const thumbsHtml = gallery.length > 1
+        ? `<div class="inline-form" style="margin-top:0.6rem;">${gallery.map((g, i) => `
+               <img src="/static/product_images/${g}" onclick="$('#pd-main-img').src='/static/product_images/${g}'"
+                    style="width:62px; height:62px; object-fit:cover; border-radius:8px; cursor:pointer; border:2px solid ${i === 0 ? 'var(--accent-light)' : 'var(--border)'};">
+           `).join("")}</div>`
+        : "";
+
+    $("#pd-body").innerHTML = `
+        ${mainImgHtml}
+        ${thumbsHtml}
+        <div class="pc-top" style="margin-top:1rem;">
+            <div class="inline-form">
+                <span class="badge">${pc.is_new ? "JAUNS" : `LIETOTS  ${pc.grade}`}</span>
+                <span class="badge">${pc.item_type}</span>
+                <span class="warranty-tag">&#10003; ${pc.warranty}</span>
+            </div>
+            <span class="price" style="font-size:1.45rem;">${pc.price} &euro;</span>
+        </div>
+        <p class="small" style="margin:0.75rem 0;"><strong>Specifikācija:</strong> ${pc.specs}</p>
+        <p class="small muted"><strong>Stāvoklis un pārbaude:</strong> ${pc.condition}</p>
+        <div class="inline-form" style="margin-top:1rem;">
+            ${pc.status === "available" ? `<button type="button" onclick="addToCart(${pc.id}); $('#product-detail-modal').classList.add('hidden');">+ Pievienot grozam</button>` : `<span class="sold-label">PĀRDOTS</span>`}
+            <button type="button" class="btn-outline" onclick="askAboutProduct('${pc.name.replace(/'/g, "\\'")}')">Uzdot jautājumu par šo preci</button>
+            <a href="/certificate/${pc.id}" target="_blank" class="btn-outline-sm">Testa sertifikāts</a>
+        </div>
+    `;
+    $("#product-detail-modal").classList.remove("hidden");
 }
+
+function askAboutProduct(productName) {
+    $("#product-detail-modal").classList.add("hidden");
+    $("#ai-panel").classList.remove("hidden");
+    $("#ai-input").value = `Vai "${productName}" ir uz vietas un derēs manam datoram?`;
+    $("#ai-input").focus();
+}
+
+$("#pc-max-price").addEventListener("input", (e) => {
+    $("#pc-max-price-val").textContent = `${e.target.value} €`;
+});
+$("#pc-max-price").addEventListener("change", loadPCs);
+
+$("#pc-reset-filters").addEventListener("click", () => {
+    $("#pc-search").value = "";
+    $("#pc-type-filter").value = "";
+    $("#pc-cond-filter").value = "";
+    $("#pc-category").value = "";
+    $("#pc-max-price").value = 1500;
+    $("#pc-max-price-val").textContent = "1500 €";
+    $("#pc-sort").value = "default";
+    loadPCs();
+});
 
 async function loadPCs() {
     const q = encodeURIComponent($("#pc-search").value);
     const itemType = encodeURIComponent($("#pc-type-filter").value);
     const cond = encodeURIComponent($("#pc-cond-filter").value);
     const cat = encodeURIComponent($("#pc-category").value);
+    const maxP = encodeURIComponent($("#pc-max-price").value);
     const sort = encodeURIComponent($("#pc-sort").value);
-    const res = await fetch(`/api/pcs?q=${q}&item_type=${itemType}&condition=${cond}&category=${cat}&sort=${sort}`);
+    const res = await fetch(`/api/pcs?q=${q}&item_type=${itemType}&condition=${cond}&category=${cat}&max_price=${maxP}&sort=${sort}`);
     const pcs = await res.json();
     allPCsCache = pcs;
 
@@ -396,13 +455,15 @@ async function loadPCs() {
             ? `<span class="badge" style="background:rgba(16,185,129,0.18); color:#10b981;">JAUNS</span>`
             : `<span class="badge" style="background:rgba(245,158,11,0.18); color:#f59e0b;">LIETOTS &bull; ${pc.grade || "A+"}</span>`;
 
+        const galCount = (pc.gallery || []).length;
         const mediaHtml = pc.image_filename
-            ? `<div style="margin-bottom:0.75rem; cursor:pointer; overflow:hidden; border-radius:10px; border:1px solid var(--border);" onclick="openImgLightbox('/static/product_images/${pc.image_filename}', '${pc.name.replace(/'/g, "\\'")}')">
+            ? `<div style="position:relative; margin-bottom:0.75rem; cursor:pointer; overflow:hidden; border-radius:10px; border:1px solid var(--border);" onclick="openProductDetail(${pc.id})">
                    <img src="/static/product_images/${pc.image_filename}" alt="${pc.name}" style="width:100%; height:175px; object-fit:cover; display:block;">
+                   ${galCount > 1 ? `<span class="badge" style="position:absolute; right:8px; bottom:8px; background:rgba(7,13,25,0.82); color:#fff;">1/${galCount} foto</span>` : ""}
                </div>`
-            : `<div style="margin-bottom:0.75rem; height:96px; border-radius:10px; border:1px dashed var(--border); background:rgba(56,189,248,0.05); display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--muted);">
-                   <strong style="font-size:0.85rem; color:var(--accent-light);">${pc.item_type === "Komponente" ? "KOMPONENTE / DETAĻA" : "STACIONĀRAIS DATORS"}</strong>
-                   <span style="font-size:0.75rem;">${pc.category} &bull; Pārbaudīts darbnīcā</span>
+            : `<div onclick="openProductDetail(${pc.id})" style="cursor:pointer; margin-bottom:0.75rem; height:96px; border-radius:10px; border:1px dashed var(--border); background:rgba(56,189,248,0.05); display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--muted);">
+                   <strong style="font-size:0.84rem; color:var(--accent-light);">${pc.item_type === "Komponente" ? "KOMPONENTE / DETAĻA" : "STACIONĀRAIS DATORS"}</strong>
+                   <span style="font-size:0.75rem;">${pc.category} &bull; Spied detalizētam skatam</span>
                </div>`;
 
         return `
@@ -416,7 +477,7 @@ async function loadPCs() {
                     </div>
                     <span class="price">${Number(pc.price).toFixed(0)} &euro;</span>
                 </div>
-                <h3 style="margin-top:0.5rem;">${pc.name}</h3>
+                <h3 style="margin:0.5rem 0 0.35rem; cursor:pointer;" onclick="openProductDetail(${pc.id})">${pc.name}</h3>
                 <div class="spec-chips">${specTags}</div>
                 <p class="muted small">${pc.condition}</p>
                 <div class="pc-top small" style="margin-top:0.35rem;">
@@ -432,7 +493,7 @@ async function loadPCs() {
                        </div>`
                     : `<span class="sold-label">PĀRDOTS</span>`}
                 <div class="inline-form">
-                    <a href="/certificate/${pc.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Sertifikāts</a>
+                    <button type="button" class="btn-outline-sm" onclick="openProductDetail(${pc.id})">Detaļas</button>
                     <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">${isCompared ? "" : "+ Salīdzināt"}</button>
                 </div>
             </div>
@@ -511,6 +572,7 @@ $("#reserve-submit").addEventListener("click", async () => {
             custom_title: $("#reserve-custom-title").value,
             base_price: $("#reserve-base-price").value,
             delivery_method: $("#ord-delivery").value,
+            payment_method: $("#ord-payment").value,
             customer_name: $("#ord-name").value,
             contact: $("#ord-contact").value,
             promo_code: $("#ord-promo").value,
@@ -521,7 +583,8 @@ $("#reserve-submit").addEventListener("click", async () => {
     if (data.ok) {
         $("#reserve-modal").classList.add("hidden");
         $("#ord-note").value = "";
-        showToast(`Pasūtījums reģistrēts! Kopā: ${data.final_price} €`, "success");
+        showToast(`Pasūtījums #DB-ORD-${data.order_id} reģistrēts! Atveram rēķinu...`, "success");
+        if (data.order_id) window.open(`/order/${data.order_id}`, "_blank");
         loadPCs();
         loadStats();
         if (currentUser) refreshCustomerProfile();
@@ -550,7 +613,7 @@ document.addEventListener("keydown", (e) => {
         $("#compare-modal").classList.add("hidden");
         $("#auth-modal").classList.add("hidden");
         $("#cart-modal").classList.add("hidden");
-        $("#img-modal").classList.add("hidden");
+        $("#product-detail-modal").classList.add("hidden");
     }
 });
 
@@ -561,11 +624,11 @@ function renderCmdResults(query) {
     const items = [
         { label: "Veikals: Jauni un lietoti datori un detaļas", tag: "Veikals", act: () => switchTab("store") },
         { label: "Pārdod / Maini savu veco tehniku (Trade-in)", tag: "Trade-in", act: () => switchTab("tradein") },
-        { label: "Seifs & Datu atgūšana (.RAR / .ZIP augšupielāde)", tag: "Seifs", act: () => switchTab("vault") },
+        { label: "Datu Seifs (.RAR / .ZIP augšupielāde)", tag: "Seifs", act: () => switchTab("vault") },
         { label: "PC Konfigurators", tag: "Rīks", act: () => switchTab("builder") },
-        { label: "Mans klienta profils", tag: "Konts", act: () => switchTab("account") }
+        { label: "Mans klienta profils & rēķini", tag: "Konts", act: () => switchTab("account") }
     ];
-    allPCsCache.forEach((pc) => items.push({ label: `${pc.name} (${pc.price} €)`, tag: pc.item_type, act: () => window.open(`/certificate/${pc.id}`, "_blank") }));
+    allPCsCache.forEach((pc) => items.push({ label: `${pc.name} (${pc.price} €)`, tag: pc.item_type, act: () => openProductDetail(pc.id) }));
     const filtered = items.filter((i) => !q || i.label.toLowerCase().includes(q)).slice(0, 8);
     $("#cmd-results").innerHTML = filtered.map((it, idx) => `<div class="cmd-item" data-idx="${idx}"><span>${it.label}</span><span class="badge">${it.tag}</span></div>`).join("");
     $$("#cmd-results .cmd-item").forEach((el) => el.addEventListener("click", () => { closeCmdPalette(); filtered[Number(el.dataset.idx)].act(); }));
@@ -618,7 +681,7 @@ $("#opt-run-btn").addEventListener("click", async () => {
 
 function renderXrayCase(score) {
     const glow = score >= 88 ? "#a855f7" : (score >= 78 ? "#10b981" : "#38bdf8");
-    $("#cfg-xray-wrap").innerHTML = `<svg viewBox="0 0 380 140" width="100%" height="130"><rect x="14" y="10" width="352" height="120" rx="12" fill="#0b1324" stroke="${glow}" stroke-width="2"/><text x="190" y="74" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">AIRFLOW CORPS &bull; VEIKTSPĒJAS INDEKSS ${score}/100</text></svg>`;
+    $("#cfg-xray-wrap").innerHTML = `<svg viewBox="0 0 380 120" width="100%" height="115"><rect x="10" y="10" width="360" height="100" rx="12" fill="#0b1324" stroke="${glow}" stroke-width="2"/><text x="190" y="64" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">AIRFLOW CHASSIS &bull; VEIKTSPĒJAS INDEKSS ${score}/100</text></svg>`;
 }
 
 $$(".res-btn[data-res]").forEach((btn) => btn.addEventListener("click", () => {
@@ -704,7 +767,7 @@ $("#repair-form").addEventListener("submit", async (e) => {
     });
     const data = await res.json();
     if (data.ok) {
-        $("#repair-result").innerHTML = `<div class="track-card">Pieteikums pieņemts! Kods: <strong>${data.code}</strong></div>`;
+        $("#repair-result").innerHTML = `<div class="track-card">Pieteikums pieņemts! Kods: <strong>${data.code}</strong> &bull; <a href="/receipt/${data.code}" target="_blank">Atvērt QR kvīti</a></div>`;
         e.target.reset();
         loadStats();
     }
@@ -721,7 +784,7 @@ $("#track-btn").addEventListener("click", async () => {
 async function loadReviews() {
     const res = await fetch("/api/reviews");
     const reviews = await res.json();
-    $("#reviews-grid").innerHTML = reviews.map((r) => `<article class="card review-card"><div class="pc-top"><strong>${r.author}</strong><span class="stars">${"".repeat(r.rating)}</span></div><p class="small">${r.comment}</p></article>`).join("");
+    $("#reviews-grid").innerHTML = reviews.map((r) => `<article class="card review-card"><div class="pc-top"><strong>${r.author}</strong><span class="stars">${"".repeat(r.rating)}</span></div><div class="badge" style="margin:0.35rem 0;">${r.service_used}</div><p class="small">${r.comment}</p></article>`).join("");
 }
 
 $("#review-form").addEventListener("submit", async (e) => {
