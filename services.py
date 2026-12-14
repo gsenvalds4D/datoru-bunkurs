@@ -1,11 +1,51 @@
 import csv
+import hashlib
 import io
-import re
+import os
+import zipfile
 
 PROMO_CODES = {
     "BUNKURS10": 0.10,
     "SKOLA15": 0.15
 }
+
+VAULT_SERVICES = [
+    {
+        "id": "archive_recovery",
+        "name": "Arhīva (.RAR / .ZIP / .7z) piekļuves un paroles atgūšana",
+        "price": 25,
+        "eta": "1–4 stundas",
+        "desc": "Augšupielādē savu aizsargāto .rar vai .zip arhīvu, lai atjaunotu piekļuvi svarīgiem dokumentiem."
+    },
+    {
+        "id": "win_password_reset",
+        "name": "Aizmirstas Windows 10/11 lokālā konta paroles atiestatīšana",
+        "price": 20,
+        "eta": "30–45 min",
+        "desc": "Droša piekļuves atjaunošana klienta personīgajam datoram bez datu dzēšanas."
+    },
+    {
+        "id": "bios_unlock",
+        "name": "BIOS / UEFI administratora paroles atbloķēšana",
+        "price": 35,
+        "eta": "1–2 stundas",
+        "desc": "Portatīvā vai stacionārā datora BIOS konfigurācijas piekļuves atjaunošana (uzrādot īpašumtiesības)."
+    },
+    {
+        "id": "encrypted_drive",
+        "name": "Šifrēta vai bojāta SSD / USB datu glābšana",
+        "price": 45,
+        "eta": "2–6 stundas",
+        "desc": "Datu nolasīšana no bojātiem datu nesējiem vai BitLocker atslēgas atjaunošana."
+    },
+    {
+        "id": "doc_recovery",
+        "name": "Aizsargāta PDF / Office dokumenta piekļuves atjaunošana",
+        "price": 15,
+        "eta": "30 min",
+        "desc": "Augšupielādē aizsargātu PDF, DOCX vai XLSX failu, lai noņemtu rediģēšanas vai atvēršanas ierobežojumu."
+    }
+]
 
 PC_PARTS = {
     "cpu": [
@@ -37,6 +77,43 @@ PC_PARTS = {
 }
 
 ASSEMBLY_FEE = 35
+
+
+def inspect_uploaded_archive(filepath: str, original_name: str):
+    size = os.path.getsize(filepath)
+    sha = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        header = f.read(16)
+        f.seek(0)
+        for chunk in iter(lambda: f.read(65536), b""):
+            sha.update(chunk)
+    digest = sha.hexdigest()
+
+    ext = os.path.splitext(original_name)[1].lower()
+    if header.startswith(b"Rar!\x1a\x07\x01\x00"):
+        info = "WinRAR 5.x (RAR5) šifrēts/saspiests arhīvs"
+    elif header.startswith(b"Rar!\x1a\x07\x00"):
+        info = "WinRAR 4.x (RAR4) saspiests arhīvs"
+    elif zipfile.is_zipfile(filepath):
+        try:
+            with zipfile.ZipFile(filepath, "r") as zf:
+                entries = zf.infolist()
+                encrypted = any(e.flag_bits & 0x1 for e in entries)
+                info = f"ZIP arhīvs ({len(entries)} faili, {'ar paroli' if encrypted else 'bez paroles'})"
+        except Exception:
+            info = "ZIP arhīvs (bojāts vai šifrēts saturs)"
+    elif header.startswith(b"7z\xbc\xaf\x27\x1c"):
+        info = "7-Zip (.7z) arhīvs"
+    elif header.startswith(b"%PDF"):
+        info = "PDF dokuments"
+    else:
+        info = f"Fails ({ext or 'binārs'}) — gatavs meistara analīzei"
+
+    return {
+        "file_size": size,
+        "file_sha256": digest,
+        "archive_info": info
+    }
 
 
 def apply_promo(amount: float, code: str):
@@ -164,7 +241,6 @@ def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = "")
                         else:
                             val = gpu["score"] * 0.55 + cpu["score"] * 0.32 + ram["score"] * 0.13 - gap_penalty
 
-                        # Neliels bonuss par budžeta pilnvērtīgu izmantošanu
                         val += (final / target_budget) * 2.5
                         if val > best_score:
                             best_score = val
@@ -195,7 +271,6 @@ def analyze_diagnostic_text(raw_text: str):
     text = (raw_text or "").strip()
     upper = text.upper()
 
-    # Iegūst aparatūras datus no systeminfo vai bunkurs_scan.ps1
     hw_lines = []
     device_guess = "Stacionārais PC / Portatīvais dators"
     for line in text.splitlines():
@@ -215,7 +290,6 @@ def analyze_diagnostic_text(raw_text: str):
         elif any(k in low for k in ("disk", "ssd", "smart", "temp")):
             hw_lines.append(clean)
 
-    # BSOD un kļūdu kodu analīze
     if any(k in upper for k in ("VIDEO_TDR_FAILURE", "NVLDDMKM", "ATIKMPAG", "DXGKRNL", "0X00000116")):
         diagnosis = "Videokartes (GPU) draivera vai grafikas procesora atteice (TDR)"
         severity = "Augsta"
