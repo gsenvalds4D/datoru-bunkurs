@@ -42,6 +42,9 @@ def init_db():
             category TEXT NOT NULL,
             item_type TEXT NOT NULL DEFAULT 'Dators',
             is_new INTEGER NOT NULL DEFAULT 0,
+            grade TEXT NOT NULL DEFAULT 'A+',
+            stock_qty INTEGER NOT NULL DEFAULT 1,
+            image_filename TEXT DEFAULT '',
             specs TEXT NOT NULL,
             condition TEXT NOT NULL,
             price REAL NOT NULL,
@@ -56,12 +59,31 @@ def init_db():
             user_id INTEGER,
             pc_id INTEGER,
             custom_title TEXT DEFAULT '',
+            items_json TEXT DEFAULT '',
+            delivery_method TEXT DEFAULT 'Saņemšana klātienē',
             promo_code TEXT DEFAULT '',
             final_price REAL DEFAULT 0,
             customer_name TEXT NOT NULL,
             contact TEXT NOT NULL,
             note TEXT,
             status TEXT NOT NULL DEFAULT 'Jauns',
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS trade_ins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            customer_name TEXT NOT NULL,
+            contact TEXT NOT NULL,
+            item_title TEXT NOT NULL,
+            specs TEXT NOT NULL,
+            condition_note TEXT DEFAULT '',
+            desired_price REAL DEFAULT 0,
+            photo_filename TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Jauns',
+            admin_offer TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
     """)
@@ -135,12 +157,16 @@ def init_db():
         )
     """)
 
-    # Droša esošās DB shēmas papildināšana
     _ensure_column(cur, "pcs", "item_type", "TEXT NOT NULL DEFAULT 'Dators'")
     _ensure_column(cur, "pcs", "is_new", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "pcs", "grade", "TEXT NOT NULL DEFAULT 'A+'")
+    _ensure_column(cur, "pcs", "stock_qty", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(cur, "pcs", "image_filename", "TEXT DEFAULT ''")
     _ensure_column(cur, "pcs", "warranty", "TEXT NOT NULL DEFAULT '12 mēnešu garantija'")
     _ensure_column(cur, "orders", "user_id", "INTEGER")
     _ensure_column(cur, "orders", "custom_title", "TEXT DEFAULT ''")
+    _ensure_column(cur, "orders", "items_json", "TEXT DEFAULT ''")
+    _ensure_column(cur, "orders", "delivery_method", "TEXT DEFAULT 'Saņemšana klātienē'")
     _ensure_column(cur, "orders", "promo_code", "TEXT DEFAULT ''")
     _ensure_column(cur, "orders", "final_price", "REAL DEFAULT 0")
     _ensure_column(cur, "orders", "status", "TEXT NOT NULL DEFAULT 'Jauns'")
@@ -148,7 +174,6 @@ def init_db():
     _ensure_column(cur, "repairs", "tech_note", "TEXT DEFAULT ''")
     _ensure_column(cur, "repairs", "preferred_time", "TEXT DEFAULT ''")
 
-    # Sākotnējie lietotāji (administrators un testa klients)
     if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         cur.executemany(
@@ -159,19 +184,18 @@ def init_db():
             ]
         )
 
-    # Sākotnējais veikala katalogs (gan jauni, gan lietoti datori un detaļas)
     if cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO pcs (name, category, item_type, is_new, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, ?, 'available', ?)",
+            "INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'available', ?)",
             [
-                ("Bunkurs Apex RTX 4070 Ultra", "Spēlēm", "Dators", 1, "Intel Core i7-13700F | RTX 4070 12GB | 32GB DDR5 | 1TB NVMe", "Pilnīgi jauns, rūpnīcas komplektācija + Windows 11 Pro", 1340, "24 mēnešu garantija"),
-                ("Bunkurs Gaming Pro RTX", "Spēlēm", "Dators", 0, "Ryzen 5 5600X | RTX 3060 Ti 8GB | 16GB DDR4 | 1TB NVMe SSD", "Pārbaudīts, svaiga Arctic MX-6 termopasta, Windows 11", 680, "12 mēnešu garantija"),
-                ("Bunkurs Office Silent G4", "Darbam", "Dators", 0, "Intel Core i5-12400 | 16GB DDR4 | 512GB NVMe SSD | Wi-Fi 6", "Kluss biroja dators, teicams vizuālais stāvoklis", 390, "12 mēnešu garantija"),
-                ("Bunkurs Workstation X", "Darbstacija", "Dators", 1, "Ryzen 7 5800X | RTX 4060 8GB | 32GB RAM | 2TB NVMe + 2TB HDD", "Jauna darbstacija video montāžai un 3D modelēšanai", 980, "24 mēnešu garantija"),
-                ("NVIDIA GeForce RTX 4060 8GB OC", "Komponentes", "Komponente", 1, "8GB GDDR6 | DLSS 3 | Dual-Fan dzesēšana | PCIe 4.0", "Jauna videokarte oriģinālajā iepakojumā", 315, "24 mēnešu garantija"),
-                ("AMD Ryzen 5 5600X + B550 komplekts", "Komponentes", "Komponente", 0, "6 kodoli / 12 plūsmas | MSI B550M Pro | Wraith dzesētājs", "Lietots, pārbaudīts stresa testā bez kļūdām", 185, "6 mēnešu garantija"),
-                ("Kingston Fury 32GB (2x16GB) DDR4", "Komponentes", "Komponente", 1, "3600MHz CL16 | XMP 2.0 | Zema profila radiatori", "Jauns operatīvās atmiņas komplekts", 82, "24 mēnešu garantija"),
-                ("Samsung 980 PRO 1TB NVMe SSD", "Komponentes", "Komponente", 0, "PCIe Gen4 x4 | Līdz 7000 MB/s | SMART veselība 98%", "Lietots, mazs darba stundu skaits, notīrīts", 65, "6 mēnešu garantija")
+                ("Bunkurs Apex RTX 4070 Ultra", "Spēlēm", "Dators", 1, "Jauns", 2, "Intel Core i7-13700F | RTX 4070 12GB | 32GB DDR5 | 1TB NVMe", "Pilnīgi jauns, rūpnīcas komplektācija + Windows 11 Pro", 1340, "24 mēnešu garantija"),
+                ("Bunkurs Gaming Pro RTX", "Spēlēm", "Dators", 0, "A+ (Kā jauns)", 1, "Ryzen 5 5600X | RTX 3060 Ti 8GB | 16GB DDR4 | 1TB NVMe SSD", "FurMark max 65°C, svaiga Arctic MX-6 termopasta, Windows 11", 680, "12 mēnešu garantija"),
+                ("Bunkurs Office Silent G4", "Darbam", "Dators", 0, "A (Ļoti labs)", 1, "Intel Core i5-12400 | 16GB DDR4 | 512GB NVMe SSD | Wi-Fi 6", "Kluss biroja dators, teicams vizuālais stāvoklis", 390, "12 mēnešu garantija"),
+                ("Bunkurs Workstation X", "Darbstacija", "Dators", 1, "Jauns", 1, "Ryzen 7 5800X | RTX 4060 8GB | 32GB RAM | 2TB NVMe + 2TB HDD", "Jauna darbstacija video montāžai un 3D modelēšanai", 980, "24 mēnešu garantija"),
+                ("NVIDIA GeForce RTX 4060 8GB OC", "Komponentes", "Komponente", 1, "Jauns", 3, "8GB GDDR6 | DLSS 3 | Dual-Fan dzesēšana | PCIe 4.0", "Jauna videokarte oriģinālajā iepakojumā", 315, "24 mēnešu garantija"),
+                ("AMD Ryzen 5 5600X + B550 komplekts", "Komponentes", "Komponente", 0, "A+ (Kā jauns)", 1, "6 kodoli / 12 plūsmas | MSI B550M Pro | Wraith dzesējs", "Pārbaudīts Cinebench R23 stresa testā bez kļūdām", 185, "6 mēnešu garantija"),
+                ("Kingston Fury 32GB (2x16GB) DDR4", "Komponentes", "Komponente", 1, "Jauns", 4, "3600MHz CL16 | XMP 2.0 | Zema profila radiatori", "Jauns operatīvās atmiņas komplekts", 82, "24 mēnešu garantija"),
+                ("Samsung 980 PRO 1TB NVMe SSD", "Komponentes", "Komponente", 0, "A (Ļoti labs)", 1, "PCIe Gen4 x4 | Līdz 7000 MB/s | SMART veselība 98%", "CrystalDiskInfo 98%, droši notīrīts", 65, "6 mēnešu garantija")
             ]
         )
 
@@ -211,12 +235,12 @@ def init_db():
 
 def get_stats():
     conn = get_db()
-    available_pcs = conn.execute("SELECT COUNT(*) FROM pcs WHERE status = 'available'").fetchone()[0]
+    available_pcs = conn.execute("SELECT COALESCE(SUM(stock_qty), 0) FROM pcs WHERE status = 'available'").fetchone()[0]
     completed_repairs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
     avg_rating = conn.execute("SELECT COALESCE(AVG(rating), 5.0) FROM reviews").fetchone()[0]
     conn.close()
     return {
-        "available_pcs": available_pcs,
+        "available_pcs": int(available_pcs),
         "completed_repairs": completed_repairs + 140,
         "avg_rating": round(float(avg_rating), 1)
     }
