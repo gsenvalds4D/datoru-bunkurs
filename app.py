@@ -37,6 +37,17 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/receipt/<code>", methods=["GET"])
+def repair_receipt(code):
+    clean_code = code.strip().upper()
+    conn = get_db()
+    row = conn.execute("SELECT * FROM repairs WHERE code = ?", (clean_code,)).fetchone()
+    conn.close()
+    if not row:
+        return f"<h2>Remonta akts '{clean_code}' netika atrasts.</h2>", 404
+    return render_template("receipt.html", r=dict(row))
+
+
 @app.route("/api/stats", methods=["GET"])
 def api_stats():
     return jsonify(get_stats())
@@ -221,6 +232,7 @@ def create_repair():
     device = data.get("device", "").strip()
     service_type = data.get("service_type", "Klātienē").strip()
     problem = data.get("problem", "").strip()
+    preferred_time = data.get("preferred_time", "").strip().replace("T", " ")
 
     if not customer_name or not contact or not device or not problem:
         return jsonify({"error": "Lūdzu aizpildi visus obligātos laukus"}), 400
@@ -232,8 +244,8 @@ def create_repair():
             break
 
     conn.execute(
-        "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, created_at) VALUES (?, ?, ?, ?, ?, ?, 'Gaida', 0, 'Pieteikums reģistrēts sistēmā.', ?)",
-        (code, customer_name, contact, device, service_type, problem, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, 'Gaida', 0, 'Pieteikums reģistrēts sistēmā.', ?, ?)",
+        (code, customer_name, contact, device, service_type, problem, preferred_time, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
@@ -245,7 +257,7 @@ def track_repair(code):
     clean_code = code.strip().upper()
     conn = get_db()
     row = conn.execute(
-        "SELECT code, device, service_type, status, price, tech_note, created_at FROM repairs WHERE code = ?",
+        "SELECT code, device, service_type, status, price, tech_note, preferred_time, created_at FROM repairs WHERE code = ?",
         (clean_code,)
     ).fetchone()
     conn.close()
@@ -292,6 +304,25 @@ def export_repairs_csv():
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
     )
+
+
+@app.route("/api/vault/analytics", methods=["GET"])
+@vault_required
+def vault_analytics():
+    conn = get_db()
+    sold_pcs = conn.execute("SELECT COALESCE(SUM(price), 0) FROM pcs WHERE status = 'sold'").fetchone()[0]
+    repair_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
+    gaida = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gaida'").fetchone()[0]
+    procesa = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Procesā'").fetchone()[0]
+    gatavs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
+    ai_count = conn.execute("SELECT COUNT(*) FROM ai_logs").fetchone()[0]
+    conn.close()
+    return jsonify({
+        "store_revenue": round(float(sold_pcs), 2),
+        "repair_revenue": round(float(repair_rev), 2),
+        "repairs_by_status": {"Gaida": gaida, "Procesā": procesa, "Gatavs": gatavs},
+        "ai_queries": ai_count
+    })
 
 
 @app.route("/api/reviews", methods=["GET"])
