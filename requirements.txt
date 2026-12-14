@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 flask
 gunicorn
 pillow

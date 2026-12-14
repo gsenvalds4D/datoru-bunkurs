@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 services:
   - type: web
     name: datoru-bunkurs

@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 import json
 import os
 import random

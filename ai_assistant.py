@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 import re
 from datetime import datetime
 from database import get_db

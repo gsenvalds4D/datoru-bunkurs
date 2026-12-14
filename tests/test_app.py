@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 import io
 import os
 import tempfile

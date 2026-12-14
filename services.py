@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 import csv
 import hashlib
 import io

@@ -1,3 +1,4 @@
+# Autors: Guntis Šenvalds
 # ISO/IEC 18004 QR Code (Byte mode, Error Correction L, Versions 1-4) SVG ģenerators
 
 _VERSIONS = {
