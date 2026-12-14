@@ -31,7 +31,6 @@ function switchTab(target) {
     if (target === "reviews") loadReviews();
 }
 
-// Cilņu pārslēgšana
 $$(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
@@ -47,9 +46,7 @@ $("#ai-close").addEventListener("click", () => {
 });
 
 $$(".ai-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-        sendAIMessage(chip.dataset.q);
-    });
+    chip.addEventListener("click", () => sendAIMessage(chip.dataset.q));
 });
 
 $("#ai-form").addEventListener("submit", (e) => {
@@ -295,7 +292,7 @@ $("#reserve-submit").addEventListener("click", async () => {
     }
 });
 
-// Interaktīvais PC konfigurators
+// Interaktīvais PC konfigurators + FPS + localStorage vēsture
 async function initConfigurator() {
     const res = await fetch("/api/configurator/parts");
     const parts = await res.json();
@@ -314,6 +311,7 @@ async function initConfigurator() {
         $(sel).addEventListener("input", evaluateConfigurator);
     });
 
+    renderSavedBuilds();
     evaluateConfigurator();
 }
 
@@ -332,7 +330,7 @@ async function evaluateConfigurator() {
         body: JSON.stringify(payload)
     });
     const data = await res.json();
-    latestBuild = data;
+    latestBuild = { ...data, selection: payload };
 
     $("#cfg-tier").textContent = data.tier;
     $("#cfg-watts").textContent = `~${data.watts} W / ${data.psu_watts} W`;
@@ -340,6 +338,19 @@ async function evaluateConfigurator() {
     $("#cfg-score-bar").style.width = `${data.score}%`;
     $("#cfg-summary").textContent = data.summary;
     $("#cfg-final-price").textContent = `${data.final_price.toFixed(0)} €`;
+
+    if (data.balance) {
+        $("#cfg-balance").innerHTML = `<span class="${data.balance.balanced ? "warranty-tag" : "sold-label"}">&#9881; ${data.balance.label}</span>`;
+    }
+
+    if (data.fps && data.fps.length) {
+        $("#cfg-fps-grid").innerHTML = data.fps.map((f) => `
+            <div class="fps-pill">
+                <span class="muted small">${f.game}</span>
+                <strong>~${f.fps} FPS</strong>
+            </div>
+        `).join("");
+    }
 
     const badge = $("#cfg-discount-badge");
     if (data.promo_valid) {
@@ -352,6 +363,63 @@ async function evaluateConfigurator() {
     $("#cfg-warnings").innerHTML = data.warnings.length
         ? data.warnings.map((w) => `<div class="sold-label">&#9888; ${w}</div>`).join("")
         : `<span class="warranty-tag">&#10003; Visas komponentes ir pilnībā saderīgas.</span>`;
+}
+
+$("#cfg-save-btn").addEventListener("click", () => {
+    if (!latestBuild) return;
+    const saved = JSON.parse(localStorage.getItem("datoru_bunkurs_builds") || "[]");
+    saved.unshift({
+        id: Date.now(),
+        tier: latestBuild.tier,
+        price: latestBuild.final_price,
+        summary: latestBuild.summary,
+        selection: latestBuild.selection
+    });
+    localStorage.setItem("datoru_bunkurs_builds", JSON.stringify(saved.slice(0, 5)));
+    renderSavedBuilds();
+    showToast("Komplektācija saglabāta!", "success");
+});
+
+function renderSavedBuilds() {
+    const saved = JSON.parse(localStorage.getItem("datoru_bunkurs_builds") || "[]");
+    const box = $("#saved-builds-list");
+    if (!saved.length) {
+        box.innerHTML = `<p class="muted small">Vēl nav saglabātu komplektāciju.</p>`;
+        return;
+    }
+    box.innerHTML = saved.map((b) => `
+        <div class="vault-item">
+            <div class="pc-top">
+                <strong>${b.tier}</strong>
+                <span class="price-tag" style="font-size: 1rem;">${Number(b.price).toFixed(0)} &euro;</span>
+            </div>
+            <div class="muted small" style="margin: 0.3rem 0;">${b.summary}</div>
+            <div class="inline-form">
+                <button type="button" class="btn-outline-sm" onclick="loadSavedBuild(${b.id})">Ielādēt</button>
+                <button type="button" class="btn-danger-sm" onclick="removeSavedBuild(${b.id})">Dzēst</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+function loadSavedBuild(id) {
+    const saved = JSON.parse(localStorage.getItem("datoru_bunkurs_builds") || "[]");
+    const item = saved.find((x) => x.id === id);
+    if (!item) return;
+    $("#cfg-cpu").value = item.selection.cpu;
+    $("#cfg-gpu").value = item.selection.gpu;
+    $("#cfg-ram").value = item.selection.ram;
+    $("#cfg-storage").value = item.selection.storage;
+    $("#cfg-psu").value = item.selection.psu_case;
+    $("#cfg-promo").value = item.selection.promo_code || "";
+    evaluateConfigurator();
+    showToast("Komplektācija ielādēta!");
+}
+
+function removeSavedBuild(id) {
+    const saved = JSON.parse(localStorage.getItem("datoru_bunkurs_builds") || "[]").filter((x) => x.id !== id);
+    localStorage.setItem("datoru_bunkurs_builds", JSON.stringify(saved));
+    renderSavedBuilds();
 }
 
 $("#cfg-order-btn").addEventListener("click", () => {
@@ -396,7 +464,7 @@ function recalc() {
     $("#calc-time").textContent = `${mins} min`;
 }
 
-// Remonta pieteikums & Statusa pārbaude
+// Remonta pieteikums & Statusa pārbaude + Pieņemšanas akts
 $("#repair-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
@@ -404,6 +472,7 @@ $("#repair-form").addEventListener("submit", async (e) => {
         contact: $("#rep-contact").value,
         device: $("#rep-device").value,
         service_type: $("#rep-type").value,
+        preferred_time: $("#rep-time").value,
         problem: $("#rep-problem").value
     };
     const res = await fetch("/api/repairs", {
@@ -415,8 +484,11 @@ $("#repair-form").addEventListener("submit", async (e) => {
     if (data.ok) {
         $("#repair-result").innerHTML = `
             <div class="track-card">
-                Pieteikums pieņemts! Tavs izsekošanas kods: <strong>${data.code}</strong>
-                <button type="button" class="btn-outline-sm" onclick="copyText('${data.code}', 'Kods ${data.code}')">Kopēt kodu</button>
+                <div>Pieteikums pieņemts! Tavs izsekošanas kods: <strong>${data.code}</strong></div>
+                <div class="inline-form">
+                    <button type="button" class="btn-outline-sm" onclick="copyText('${data.code}', 'Kods ${data.code}')">Kopēt kodu</button>
+                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt pieņemšanas aktu (PDF)</a>
+                </div>
             </div>`;
         $("#track-code").value = data.code;
         e.target.reset();
@@ -437,13 +509,17 @@ $("#track-btn").addEventListener("click", async () => {
         const step = data.status === "Gatavs" ? 3 : (data.status === "Procesā" ? 2 : 1);
         $("#track-result").innerHTML = `
             <div class="track-card">
-                <div><strong>${data.code}</strong> &mdash; ${data.device} (${data.service_type})</div>
+                <div class="pc-top">
+                    <strong>${data.code} &mdash; ${data.device} (${data.service_type})</strong>
+                    <a href="/receipt/${data.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Kvīts / Akts</a>
+                </div>
                 <div class="step-bar">
                     <span class="step ${step >= 1 ? "done" : ""}">1. Pieņemts</span>
                     <span class="step ${step >= 2 ? "done" : ""}">2. Diagnostika / Darbs</span>
                     <span class="step ${step >= 3 ? "done" : ""}">3. Gatavs</span>
                 </div>
                 <div>Statuss: <span class="badge">${data.status}</span> &bull; Aprēķinātā cena: <strong>${data.price} &euro;</strong></div>
+                ${data.preferred_time ? `<div class="muted small">Pieteiktais laiks: ${data.preferred_time}</div>` : ""}
                 <div class="muted small">Meistara atzīme: ${data.tech_note || "Nav piezīmju"}</div>
             </div>`;
     }
@@ -533,10 +609,37 @@ $("#vault-lock-btn").addEventListener("click", async () => {
 });
 
 async function loadVaultData() {
+    loadVaultAnalytics();
     loadNotes();
     loadAdminOrders();
     loadAdminPCs();
     loadAdminRepairs();
+}
+
+async function loadVaultAnalytics() {
+    const res = await fetch("/api/vault/analytics");
+    const a = await res.json();
+    const totalRev = Math.max(1, a.store_revenue + a.repair_revenue);
+    const storePct = Math.round((a.store_revenue / totalRev) * 100);
+    const repPct = Math.round((a.repair_revenue / totalRev) * 100);
+
+    $("#vault-analytics-bars").innerHTML = `
+        <div class="vault-item" style="margin-top:0;">
+            <div class="pc-top small"><span>Datoru tirdzniecība (${a.store_revenue} &euro;)</span><strong>${storePct}%</strong></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${storePct}%;"></div></div>
+            <div class="pc-top small" style="margin-top:0.65rem;"><span>Pabeigtie remonti (${a.repair_revenue} &euro;)</span><strong>${repPct}%</strong></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${repPct}%; background:#f59e0b;"></div></div>
+        </div>
+        <div class="vault-item" style="margin-top:0;">
+            <div class="small"><strong>Remonta darbu plūsma:</strong></div>
+            <div class="step-bar" style="margin-top:0.55rem;">
+                <span class="step">Gaida: ${a.repairs_by_status.Gaida}</span>
+                <span class="step done">Procesā: ${a.repairs_by_status["Procesā"]}</span>
+                <span class="step done">Gatavs: ${a.repairs_by_status.Gatavs}</span>
+            </div>
+            <div class="muted small" style="margin-top:0.65rem;">Bunkurs AI apstrādātie vaicājumi: <strong>${a.ai_queries}</strong></div>
+        </div>
+    `;
 }
 
 async function loadNotes() {
@@ -641,6 +744,7 @@ async function toggleSold(id) {
     await fetch(`/api/pcs/${id}/sold`, { method: "POST" });
     loadPCs();
     loadAdminPCs();
+    loadVaultAnalytics();
     loadStats();
     showToast("Datora statuss atjaunināts");
 }
@@ -649,6 +753,7 @@ async function deletePC(id) {
     await fetch(`/api/pcs/${id}`, { method: "DELETE" });
     loadPCs();
     loadAdminPCs();
+    loadVaultAnalytics();
     loadStats();
     showToast("Dators izņemts no kataloga");
 }
@@ -684,6 +789,7 @@ async function setOrderStatus(id, status) {
     });
     loadAdminOrders();
     loadAdminPCs();
+    loadVaultAnalytics();
     loadPCs();
     loadStats();
     showToast(`Pasūtījuma statuss: ${status}`, "success");
@@ -698,8 +804,11 @@ async function loadAdminRepairs() {
     $("#admin-repairs-list").innerHTML = repairs.map((r) => `
         <div class="repair-admin-row">
             <div style="flex: 1;">
-                <strong>${r.code}</strong> &mdash; ${r.customer_name} (${r.contact})
-                <div class="small">${r.device} [${r.service_type}]: ${r.problem}</div>
+                <div class="pc-top">
+                    <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
+                    <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Atvērt aktu</a>
+                </div>
+                <div class="small">${r.device} [${r.service_type}]: ${r.problem} ${r.preferred_time ? `(Laiks: ${r.preferred_time})` : ""}</div>
                 <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" placeholder="Meistara atzīme klientam..." style="margin-top: 0.4rem;">
             </div>
             <div class="inline-form">
@@ -726,6 +835,7 @@ async function saveRepair(id) {
         })
     });
     loadAdminRepairs();
+    loadVaultAnalytics();
     loadStats();
     showToast("Remonta statuss un piezīme saglabāta!", "success");
 }

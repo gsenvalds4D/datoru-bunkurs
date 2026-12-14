@@ -58,6 +58,7 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.25rem; align-items: start; }
+.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 0.5rem; }
 
 .card {
     background: #111827; border: 1px solid #1e293b; border-radius: 14px;
@@ -74,9 +75,14 @@ body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background
 .builder-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0.75rem 0 1rem; }
 .metric-pill { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 0.75rem; }
 .metric-pill strong { display: block; color: #f8fafc; font-size: 0.95rem; margin-top: 0.2rem; }
-.meter-wrap { margin-bottom: 1rem; }
+.meter-wrap { margin-bottom: 0.85rem; }
 .progress-track { height: 10px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 0.35rem; border: 1px solid #1e293b; }
 .progress-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #10b981); transition: width 0.3s ease; }
+
+.balance-box { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.85rem; margin-bottom: 0.75rem; }
+.fps-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.55rem; margin-bottom: 0.75rem; }
+.fps-pill { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 0.55rem 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.fps-pill strong { color: #38bdf8; font-size: 0.92rem; white-space: nowrap; }
 .specs { background: #0f172a; padding: 0.75rem; border-radius: 8px; font-size: 0.88rem; margin: 0.85rem 0; border-left: 3px solid #38bdf8; }
 
 .badge { background: rgba(56, 189, 248, 0.15); color: #38bdf8; padding: 0.24rem 0.65rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; display: inline-block; }
@@ -105,7 +111,7 @@ button, .btn-link {
 button:hover, .btn-link:hover { background: #0369a1; }
 .btn-outline, .btn-outline-sm { background: transparent; border: 1px solid #475569; color: #e2e8f0; }
 .btn-outline-sm:hover { border-color: #38bdf8; color: #38bdf8; background: rgba(56, 189, 248, 0.08); }
-.btn-outline-sm, .btn-danger-sm { padding: 0.35rem 0.65rem; font-size: 0.8rem; }
+.btn-outline-sm, .btn-danger-sm { padding: 0.35rem 0.65rem; font-size: 0.8rem; border-radius: 6px; }
 .btn-danger-sm { background: #dc2626; }
 .btn-danger-sm:hover { background: #b91c1c; }
 .sold-label { color: #f87171; font-weight: 700; }
@@ -144,7 +150,6 @@ summary { cursor: pointer; font-weight: 600; color: #38bdf8; }
 .modal { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 120; }
 .modal-box { background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 1.5rem; width: 100%; max-width: 440px; }
 
-/* BUNKURS AI ASISTENTS */
 .ai-fab {
     position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 90;
     background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff;

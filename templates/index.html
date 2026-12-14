@@ -81,7 +81,7 @@
             <div class="two-col">
                 <div class="card">
                     <h2>Saliec savu individuālo datoru</h2>
-                    <p class="muted small">Sistēma automātiski aprēķina jaudas patēriņu (W), saderību un darbnīcas salikšanas cenu (35 &euro; iekļauti).</p>
+                    <p class="muted small">Sistēma aprēķina jaudas patēriņu (W), CPU/GPU līdzsvaru un prognozēto FPS spēlēs (35 &euro; salikšana iekļauta).</p>
 
                     <label>Procesors (CPU)</label>
                     <select id="cfg-cpu"></select>
@@ -100,11 +100,15 @@
 
                     <label>Atlaižu kods (piem., BUNKURS10 vai SKOLA15)</label>
                     <input type="text" id="cfg-promo" placeholder="Ievadi atlaižu kodu...">
+
+                    <div class="inline-form" style="margin-top: 0.5rem;">
+                        <button id="cfg-save-btn" class="btn-outline" type="button">Saglabāt komplektāciju pārlūkā</button>
+                    </div>
                 </div>
 
                 <div>
                     <div class="card">
-                        <h3>Komplektācijas novērtējums</h3>
+                        <h3>Komplektācijas novērtējums un FPS prognoze</h3>
                         <div class="builder-metrics">
                             <div class="metric-pill">
                                 <span class="muted small">Veiktspējas klase</span>
@@ -126,6 +130,8 @@
                             </div>
                         </div>
 
+                        <div id="cfg-balance" class="balance-box"></div>
+                        <div id="cfg-fps-grid" class="fps-grid"></div>
                         <div id="cfg-warnings" class="notice"></div>
                         <div id="cfg-summary" class="specs"></div>
 
@@ -137,6 +143,11 @@
                             </div>
                             <button id="cfg-order-btn" type="button">Pasūtīt komplektāciju</button>
                         </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Manas saglabātās komplektācijas</h3>
+                        <div id="saved-builds-list"><p class="muted small">Vēl nav saglabātu komplektāciju.</p></div>
                     </div>
                 </div>
             </div>
@@ -164,6 +175,9 @@
                             <option value="Attālināti">Attālināti (AnyDesk / TeamViewer)</option>
                         </select>
 
+                        <label>Vēlamais datums un laiks (neobligāti)</label>
+                        <input type="datetime-local" id="rep-time">
+
                         <label>Problēmas apraksts *</label>
                         <textarea id="rep-problem" rows="3" placeholder="Apraksti, kas notiek ar datoru..." required></textarea>
 
@@ -174,8 +188,8 @@
 
                 <div>
                     <div class="card">
-                        <h3>Pārbaudīt remonta statusu</h3>
-                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu progresu.</p>
+                        <h3>Pārbaudīt remonta statusu un kvīti</h3>
+                        <p class="muted small">Ievadi pieteikuma kodu (piem., <strong>DB-1001</strong> vai <strong>DB-1002</strong>), lai redzētu progresu un pieņemšanas aktu.</p>
                         <div class="inline-form">
                             <input type="text" id="track-code" placeholder="Ievadi kodu (piem., DB-1001)">
                             <button id="track-btn" type="button">Pārbaudīt</button>
@@ -282,6 +296,11 @@
                         <span class="kpi-label">Jaunie pircēju pasūtījumi</span>
                         <strong class="kpi-value" id="kpi-pending-orders">0</strong>
                     </div>
+                </div>
+
+                <div class="card">
+                    <h3>Darbnīcas finanšu un noslodzes analītika</h3>
+                    <div id="vault-analytics-bars" class="analytics-grid"></div>
                 </div>
 
                 <div class="two-col">
