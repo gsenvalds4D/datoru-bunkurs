@@ -1,0 +1,25 @@
+{
+  "name": "Datoru Bunkurs — 3D Veikals un Serviss",
+  "short_name": "Datoru Bunkurs",
+  "description": "3D datoru veikals, konfigurators un servisa sistēma. Autors: Guntis Šenvalds.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

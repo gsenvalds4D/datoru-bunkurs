@@ -1116,6 +1116,21 @@ def api_qr_svg():
     return Response(svg, mimetype="image/svg+xml")
 
 
+
+
+@app.route("/manifest.json")
+def pwa_manifest():
+    return app.send_static_file("manifest.json")
+
+
+@app.route("/sw.js")
+def pwa_service_worker():
+    resp = app.send_static_file("sw.js")
+    resp.headers["Content-Type"] = "application/javascript"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
 if __name__ == "__main__":
     init_db()
     app.run(debug=True, port=5000)
