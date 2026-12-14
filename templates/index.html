@@ -3,34 +3,45 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Datoru Bunkurs — Datoru veikals, konfigurators un AI serviss</title>
+    <title>Datoru Bunkurs — Modernais datoru veikals, konfigurators un AI serviss</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+    <div class="bg-grid" aria-hidden="true"></div>
+
     <header class="navbar">
         <div class="brand">
             <span class="pulse-dot"></span>
             <div>
                 <h1>DATORU <span>BUNKURS</span></h1>
-                <p class="brand-sub">Datoru tirdzniecība &bull; Konfigurators &bull; AI Serviss</p>
+                <p class="brand-sub">Hardware Labs &bull; Konfigurators &bull; AI Serviss</p>
             </div>
         </div>
+
         <nav class="nav-tabs">
             <button class="nav-btn active" data-tab="store">Datoru veikals</button>
             <button class="nav-btn" data-tab="builder">PC Konfigurators</button>
             <button class="nav-btn" data-tab="repair">Remonts &amp; Attālināti</button>
-            <button class="nav-btn" data-tab="calc">Izmaksu kalkulators</button>
-            <button class="nav-btn" data-tab="reviews">Klientu atsauksmes</button>
+            <button class="nav-btn" data-tab="calc">Kalkulators</button>
+            <button class="nav-btn" data-tab="reviews">Atsauksmes</button>
             <button class="nav-btn vault-tab" data-tab="vault">Meistara Seifs</button>
         </nav>
+
+        <div class="header-tools">
+            <button id="cmd-open-btn" class="cmd-trigger" type="button" title="Ātrā meklēšana (Ctrl + K)">
+                <span>Meklēt...</span>
+                <kbd>Ctrl K</kbd>
+            </button>
+            <button id="theme-toggle" class="icon-btn" type="button" title="Mainīt gaišo / tumšo režīmu">&#9788;</button>
+        </div>
     </header>
 
     <section class="hero-strip">
         <div class="hero-inner">
             <div class="hero-copy">
-                <span class="status-pill">Darbnīca aktīva &bull; Bunkurs AI asistents tiešsaistē</span>
-                <h2>Pārbaudīta datortehnika ar garantiju, individuāla komplektēšana un ātrs serviss</h2>
-                <p class="muted">Katrs dators pirms nodošanas iziet stresa testus, termopastas maiņu un pilnu aparatūras diagnostiku.</p>
+                <span class="status-pill">&#9679; Darbnīca tiešsaistē &bull; Katram datoram stresa testa sertifikāts</span>
+                <h2>Pārbaudīta datortehnika ar garantiju, individuāla komplektēšana un AI diagnostika</h2>
+                <p class="muted">Izvēlies datoru pēc budžeta, apskati laboratorijas stresa testa rezultātus vai saliec savu sistēmu ar 1080p / 1440p FPS prognozi.</p>
             </div>
             <div class="hero-stats">
                 <div class="stat-box">
@@ -55,7 +66,7 @@
             <div class="section-head">
                 <div>
                     <h2>Pārbaudīti datori un komplektācijas</h2>
-                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai rezervē ar atlaižu kodu.</p>
+                    <p class="muted">Atzīmē līdz 3 datoriem salīdzināšanai vai atver laboratorijas stresa testa sertifikātu.</p>
                 </div>
                 <div class="filters">
                     <input type="text" id="pc-search" placeholder="Meklēt CPU, GPU, RAM (piem., RTX, Ryzen)...">
@@ -81,7 +92,7 @@
             <div class="two-col">
                 <div class="card">
                     <h2>Saliec savu individuālo datoru</h2>
-                    <p class="muted small">Sistēma aprēķina jaudas patēriņu (W), CPU/GPU līdzsvaru un prognozēto FPS spēlēs (35 &euro; salikšana iekļauta).</p>
+                    <p class="muted small">Sistēma aprēķina barošanas bloka slodzi, CPU/GPU līdzsvaru un prognozēto FPS (35 &euro; salikšana iekļauta).</p>
 
                     <label>Procesors (CPU)</label>
                     <select id="cfg-cpu"></select>
@@ -108,37 +119,42 @@
 
                 <div>
                     <div class="card">
-                        <h3>Komplektācijas novērtējums un FPS prognoze</h3>
-                        <div class="builder-metrics">
-                            <div class="metric-pill">
-                                <span class="muted small">Veiktspējas klase</span>
-                                <strong id="cfg-tier">—</strong>
-                            </div>
-                            <div class="metric-pill">
-                                <span class="muted small">Enerģijas patēriņš</span>
-                                <strong id="cfg-watts">0 W</strong>
+                        <div class="pc-top">
+                            <h3>Veiktspējas un jaudas analīze</h3>
+                            <div class="res-switch">
+                                <button type="button" class="res-btn active" data-res="1080">1080p Full HD</button>
+                                <button type="button" class="res-btn" data-res="1440">1440p QHD</button>
                             </div>
                         </div>
 
-                        <div class="meter-wrap">
-                            <div class="pc-top small">
-                                <span>Veiktspējas indekss</span>
-                                <strong id="cfg-score-label">0 / 100</strong>
-                            </div>
-                            <div class="progress-track">
-                                <div id="cfg-score-bar" class="progress-fill" style="width: 0%;"></div>
+                        <div class="gauge-row">
+                            <div id="cfg-psu-gauge" class="psu-gauge-box"></div>
+                            <div style="flex:1;">
+                                <div class="metric-pill" style="margin-bottom:0.6rem;">
+                                    <span class="muted small">Veiktspējas klase</span>
+                                    <strong id="cfg-tier">—</strong>
+                                </div>
+                                <div class="meter-wrap" style="margin-bottom:0;">
+                                    <div class="pc-top small">
+                                        <span>Kopējais indekss</span>
+                                        <strong id="cfg-score-label">0 / 100</strong>
+                                    </div>
+                                    <div class="progress-track">
+                                        <div id="cfg-score-bar" class="progress-fill" style="width: 0%;"></div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
                         <div id="cfg-balance" class="balance-box"></div>
-                        <div id="cfg-fps-grid" class="fps-grid"></div>
+                        <div id="cfg-fps-bars" class="fps-bars-wrap"></div>
                         <div id="cfg-warnings" class="notice"></div>
                         <div id="cfg-summary" class="specs"></div>
 
                         <div class="calc-summary">
                             <div>
                                 <div class="muted small">Kopējā summa (ar salikšanu un 24 mēn. garantiju):</div>
-                                <strong id="cfg-final-price" style="font-size: 1.4rem; color: #10b981;">0 &euro;</strong>
+                                <strong id="cfg-final-price" style="font-size: 1.45rem; color: #10b981;">0 &euro;</strong>
                                 <span id="cfg-discount-badge" class="badge hidden"></span>
                             </div>
                             <button id="cfg-order-btn" type="button">Pasūtīt komplektāciju</button>
@@ -363,6 +379,18 @@
             </div>
         </section>
     </main>
+
+    <!-- KOMANDU PALETE (CTRL + K) -->
+    <div id="cmd-modal" class="modal hidden">
+        <div class="modal-box cmd-box">
+            <div class="pc-top" style="margin-bottom:0.65rem;">
+                <strong>Ātrā komandu palete</strong>
+                <button id="cmd-close" class="btn-outline-sm" type="button">ESC</button>
+            </div>
+            <input type="text" id="cmd-input" placeholder="Raksti datora nosaukumu, remonta kodu (DB-1001) vai sadaļu..." autocomplete="off">
+            <div id="cmd-results" class="cmd-results"></div>
+        </div>
+    </div>
 
     <!-- REZERVĀCIJAS MODĀLAIS LOGS -->
     <div id="reserve-modal" class="modal hidden">

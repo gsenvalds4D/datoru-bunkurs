@@ -4,6 +4,7 @@ const $$ = (sel) => document.querySelectorAll(sel);
 let allPCsCache = [];
 let compareIds = [];
 let latestBuild = null;
+let selectedRes = "1080";
 
 function showToast(message, type = "info") {
     const container = $("#toast-container");
@@ -23,6 +24,19 @@ function copyText(text, label = "Teksts") {
     });
 }
 
+// Gaišā / Tumšā režīma tēma
+function applySavedTheme() {
+    const isLight = localStorage.getItem("db_theme") === "light";
+    document.body.classList.toggle("light-theme", isLight);
+    $("#theme-toggle").innerHTML = isLight ? "&#9790;" : "&#9788;";
+}
+
+$("#theme-toggle").addEventListener("click", () => {
+    const nextLight = !document.body.classList.contains("light-theme");
+    localStorage.setItem("db_theme", nextLight ? "light" : "dark");
+    applySavedTheme();
+});
+
 function switchTab(target) {
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
     $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
@@ -34,6 +48,82 @@ function switchTab(target) {
 $$(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
+
+// Komandu palete (Ctrl + K)
+function openCmdPalette() {
+    $("#cmd-modal").classList.remove("hidden");
+    $("#cmd-input").value = "";
+    renderCmdResults("");
+    $("#cmd-input").focus();
+}
+
+function closeCmdPalette() {
+    $("#cmd-modal").classList.add("hidden");
+}
+
+$("#cmd-open-btn").addEventListener("click", openCmdPalette);
+$("#cmd-close").addEventListener("click", closeCmdPalette);
+
+document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openCmdPalette();
+    } else if (e.key === "Escape") {
+        closeCmdPalette();
+        $("#reserve-modal").classList.add("hidden");
+        $("#compare-modal").classList.add("hidden");
+    }
+});
+
+$("#cmd-input").addEventListener("input", (e) => renderCmdResults(e.target.value));
+
+function renderCmdResults(query) {
+    const q = query.trim().toLowerCase();
+    const items = [
+        { label: "Sadaļa: Datoru veikals", tag: "Navigācija", act: () => switchTab("store") },
+        { label: "Sadaļa: PC Konfigurators (1080p / 1440p FPS)", tag: "Rīks", act: () => switchTab("builder") },
+        { label: "Sadaļa: Remonts & Attālinātā palīdzība", tag: "Serviss", act: () => switchTab("repair") },
+        { label: "Sadaļa: Meistara Seifs (PIN 2026)", tag: "Admin", act: () => switchTab("vault") },
+        { label: "Atvērt Bunkurs AI asistentu", tag: "AI", act: () => { $("#ai-panel").classList.remove("hidden"); $("#ai-input").focus(); } }
+    ];
+
+    allPCsCache.forEach((pc) => {
+        items.push({
+            label: `${pc.name} (${pc.price} €) — Stresa testa sertifikāts`,
+            tag: pc.category,
+            act: () => window.open(`/certificate/${pc.id}`, "_blank")
+        });
+    });
+
+    if (/^db-\d{4}$/i.test(q)) {
+        const code = q.toUpperCase();
+        items.unshift({
+            label: `Pārbaudīt remonta kodu ${code}`,
+            tag: "Statuss",
+            act: () => {
+                switchTab("repair");
+                $("#track-code").value = code;
+                $("#track-btn").click();
+            }
+        });
+    }
+
+    const filtered = items.filter((i) => !q || i.label.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q)).slice(0, 8);
+    const box = $("#cmd-results");
+    box.innerHTML = filtered.map((it, idx) => `
+        <div class="cmd-item" data-idx="${idx}">
+            <span>${it.label}</span>
+            <span class="badge">${it.tag}</span>
+        </div>
+    `).join("");
+
+    $$("#cmd-results .cmd-item").forEach((el) => {
+        el.addEventListener("click", () => {
+            closeCmdPalette();
+            filtered[Number(el.dataset.idx)].act();
+        });
+    });
+}
 
 // Bunkurs AI Asistents
 $("#ai-fab").addEventListener("click", () => {
@@ -91,9 +181,10 @@ async function sendAIMessage(message) {
                         <span class="price-tag" style="font-size: 0.95rem;">${c.price} &euro;</span>
                     </div>
                     <div class="muted" style="font-size: 0.76rem; margin: 0.25rem 0;">${c.specs}</div>
-                    <button type="button" class="btn-outline-sm" onclick="openReserve(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${c.price})">
-                        Rezervēt datoru
-                    </button>
+                    <div class="inline-form">
+                        <button type="button" class="btn-outline-sm" onclick="openReserve(${c.id}, '${c.name.replace(/'/g, "\\'")}', ${c.price})">Rezervēt</button>
+                        <a href="/certificate/${c.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Sertifikāts</a>
+                    </div>
                 </div>
             `).join("");
             botBubble.insertAdjacentHTML("beforeend", cardsHtml);
@@ -110,6 +201,8 @@ async function sendAIMessage(message) {
                 b.addEventListener("click", () => {
                     if (act.type === "tab") {
                         switchTab(act.tab);
+                    } else if (act.type === "url") {
+                        window.open(act.url, "_blank");
                     } else if (act.type === "copy") {
                         copyText(act.text, "Teksts");
                     } else if (act.type === "prefill_repair") {
@@ -140,7 +233,7 @@ async function loadStats() {
     $("#stat-rating").textContent = `${Number(stats.avg_rating).toFixed(1)} `;
 }
 
-// Datoru veikals + Salīdzināšana
+// Datoru veikals + Salīdzināšana + Sertifikāti
 async function loadPCs() {
     const q = encodeURIComponent($("#pc-search").value);
     const cat = encodeURIComponent($("#pc-category").value);
@@ -172,11 +265,14 @@ async function loadPCs() {
             </div>
             <div class="pc-footer pc-top">
                 ${pc.status === "available"
-                    ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Pirkt / Rezervēt</button>`
+                    ? `<button onclick="openReserve(${pc.id}, '${pc.name.replace(/'/g, "\\'")}', ${pc.price})">Rezervēt</button>`
                     : `<span class="sold-label">PĀRDOTS</span>`}
-                <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">
-                    ${isCompared ? " Salīdzināšanā" : "+ Salīdzināt"}
-                </button>
+                <div class="inline-form">
+                    <a href="/certificate/${pc.id}" target="_blank" class="btn-outline-sm" style="text-decoration:none;" title="Atvērt laboratorijas stresa testa sertifikātu">Sertifikāts</a>
+                    <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">
+                        ${isCompared ? "" : "+ Salīdzināt"}
+                    </button>
+                </div>
             </div>
         </article>`;
     }).join("");
@@ -239,7 +335,7 @@ function openCompareModal() {
                 <tr><td>Kategorija</td>${selected.map((p) => `<td><span class="badge">${p.category}</span></td>`).join("")}</tr>
                 <tr><td>Cena</td>${selected.map((p) => `<td><strong class="price-tag">${p.price} &euro;</strong></td>`).join("")}</tr>
                 <tr><td>Komponentes</td>${selected.map((p) => `<td>${p.specs}</td>`).join("")}</tr>
-                <tr><td>Stāvoklis</td>${selected.map((p) => `<td>${p.condition}</td>`).join("")}</tr>
+                <tr><td>Stresa tests</td>${selected.map((p) => `<td><a href="/certificate/${p.id}" target="_blank">Apskatīt sertifikātu</a></td>`).join("")}</tr>
                 <tr><td>Garantija</td>${selected.map((p) => `<td>${p.warranty}</td>`).join("")}</tr>
             </tbody>
         </table>`;
@@ -292,7 +388,54 @@ $("#reserve-submit").addEventListener("click", async () => {
     }
 });
 
-// Interaktīvais PC konfigurators + FPS + localStorage vēsture
+// Interaktīvais PC konfigurators + SVG PSU mērītājs + 1080p/1440p FPS joslas
+$$(".res-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        $$(".res-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedRes = btn.dataset.res;
+        if (latestBuild) renderFpsBars(latestBuild.fps);
+    });
+});
+
+function renderFpsBars(fpsList) {
+    if (!fpsList) return;
+    $("#cfg-fps-bars").innerHTML = fpsList.map((f) => {
+        const val = selectedRes === "1440" ? f.fps_1440 : f.fps;
+        const pct = Math.min(100, Math.round((val / 320) * 100));
+        return `
+            <div class="fps-bar-item">
+                <div class="pc-top small">
+                    <span>${f.game} (${selectedRes}p)</span>
+                    <strong style="color: var(--accent-light);">~${val} FPS</strong>
+                </div>
+                <div class="fps-bar-track">
+                    <div class="fps-bar-fill" style="width: ${pct}%;"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+function renderPsuGauge(watts, psuWatts) {
+    const pct = Math.min(100, Math.round((watts / psuWatts) * 100));
+    const dash = `${pct}, 100`;
+    const color = pct > 80 ? "#ef4444" : "#10b981";
+    $("#cfg-psu-gauge").innerHTML = `
+        <svg width="54" height="54" viewBox="0 0 36 36">
+            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="3.4"/>
+            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  fill="none" stroke="${color}" stroke-width="3.4" stroke-dasharray="${dash}"/>
+            <text x="18" y="21" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor">${pct}%</text>
+        </svg>
+        <div>
+            <div class="muted small">PSU Slodze</div>
+            <strong>~${watts}W / ${psuWatts}W</strong>
+        </div>
+    `;
+}
+
 async function initConfigurator() {
     const res = await fetch("/api/configurator/parts");
     const parts = await res.json();
@@ -333,23 +476,16 @@ async function evaluateConfigurator() {
     latestBuild = { ...data, selection: payload };
 
     $("#cfg-tier").textContent = data.tier;
-    $("#cfg-watts").textContent = `~${data.watts} W / ${data.psu_watts} W`;
     $("#cfg-score-label").textContent = `${data.score} / 100`;
     $("#cfg-score-bar").style.width = `${data.score}%`;
     $("#cfg-summary").textContent = data.summary;
     $("#cfg-final-price").textContent = `${data.final_price.toFixed(0)} €`;
 
+    renderPsuGauge(data.watts, data.psu_watts);
+    renderFpsBars(data.fps);
+
     if (data.balance) {
         $("#cfg-balance").innerHTML = `<span class="${data.balance.balanced ? "warranty-tag" : "sold-label"}">&#9881; ${data.balance.label}</span>`;
-    }
-
-    if (data.fps && data.fps.length) {
-        $("#cfg-fps-grid").innerHTML = data.fps.map((f) => `
-            <div class="fps-pill">
-                <span class="muted small">${f.game}</span>
-                <strong>~${f.fps} FPS</strong>
-            </div>
-        `).join("");
     }
 
     const badge = $("#cfg-discount-badge");
@@ -840,6 +976,7 @@ async function saveRepair(id) {
     showToast("Remonta statuss un piezīme saglabāta!", "success");
 }
 
+applySavedTheme();
 loadStats();
 loadPCs();
 initConfigurator();
