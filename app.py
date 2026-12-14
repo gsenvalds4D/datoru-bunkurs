@@ -1,24 +1,35 @@
 import json
 import os
 import random
+import uuid
 from datetime import datetime
 from functools import wraps
-from flask import Flask, Response, jsonify, render_template, request, session
+from flask import Flask, Response, jsonify, render_template, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 from ai_assistant import ask_bunkurs_ai
 from database import get_db, get_stats, init_db
 from qr_svg import generate_qr_svg
 from services import (
     PC_PARTS,
+    VAULT_SERVICES,
     analyze_diagnostic_text,
     apply_promo,
     evaluate_custom_build,
     generate_pc_benchmark,
     generate_repairs_csv,
+    inspect_uploaded_archive,
     optimize_pc_build,
 )
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # Līdz 25 MB failam
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+ALLOWED_EXTENSIONS = {".rar", ".zip", ".7z", ".pdf", ".docx", ".xlsx", ".txt"}
 MASTER_PIN = "2026"
 
 DEFAULT_SERVICES = [
@@ -56,18 +67,34 @@ Write-Host "Atskaite saglabāta uz darbvirsmas: $outFile" -ForegroundColor Cyan
 """
 
 
-def vault_required(fn):
+def admin_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
-        if not session.get("vault_unlocked"):
-            return jsonify({"error": "Nepieciešama meistara autorizācija"}), 401
+        if not (session.get("admin_unlocked") or session.get("vault_unlocked")):
+            return jsonify({"error": "Nepieciešama administratora autorizācija"}), 401
         return fn(*args, **kwargs)
     return wrapper
 
 
+def customer_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not session.get("user_id"):
+            return jsonify({"error": "Lūdzu vispirms ielogojies vai piereģistrējies!"}), 401
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+# -------------------- PUBLISKĀS UN SLEPENĀS LAPAS --------------------
+
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/bunkurs-admin")
+def secret_admin_page():
+    return render_template("admin.html")
 
 
 @app.route("/receipt/<code>", methods=["GET"])
@@ -94,6 +121,180 @@ def pc_certificate(pc_id):
     return render_template("certificate.html", pc=pc_dict, bench=generate_pc_benchmark(pc_dict), qr_svg=qr)
 
 
+# -------------------- KLIENTU REĢISTRĀCIJA & PROFILS --------------------
+
+@app.route("/api/auth/register", methods=["POST"])
+def auth_register():
+    data = request.get_json(force=True)
+    name = data.get("name", "").strip()
+    email = data.get("email", "").strip().lower()
+    phone = data.get("phone", "").strip()
+    password = data.get("password", "").strip()
+
+    if not name or not email or not phone or len(password) < 4:
+        return jsonify({"error": "Aizpildi vārdu, e-pastu, telefonu un paroli (vismaz 4 simboli)."}), 400
+
+    conn = get_db()
+    if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        conn.close()
+        return jsonify({"error": "Šāds e-pasts jau ir reģistrēts. Lūdzu ielogojies!"}), 409
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    cur = conn.execute(
+        "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'customer', ?)",
+        (name, email, phone, generate_password_hash(password), now)
+    )
+    user_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    session["user_id"] = user_id
+    return jsonify({"ok": True, "user": {"id": user_id, "name": name, "email": email, "phone": phone, "role": "customer"}})
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def auth_login():
+    data = request.get_json(force=True)
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "").strip()
+
+    conn = get_db()
+    user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    conn.close()
+    if not user or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Nepareizs e-pasts vai parole."}), 401
+
+    session["user_id"] = user["id"]
+    if user["role"] == "admin":
+        session["admin_unlocked"] = True
+        session["vault_unlocked"] = True
+
+    return jsonify({
+        "ok": True,
+        "user": {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "phone": user["phone"],
+            "role": user["role"]
+        }
+    })
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+    session.pop("user_id", None)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/auth/me", methods=["GET"])
+def auth_me():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"authenticated": False})
+
+    conn = get_db()
+    user = conn.execute("SELECT id, name, email, phone, role, created_at FROM users WHERE id = ?", (uid,)).fetchone()
+    if not user:
+        conn.close()
+        session.pop("user_id", None)
+        return jsonify({"authenticated": False})
+
+    orders = [dict(r) for r in conn.execute("""
+        SELECT o.*, COALESCE(p.name, o.custom_title, 'Individuāls pasūtījums') AS item_name,
+               COALESCE(p.item_type, 'Dators') AS item_type,
+               COALESCE(p.is_new, 1) AS is_new
+        FROM orders o
+        LEFT JOIN pcs p ON o.pc_id = p.id
+        WHERE o.user_id = ?
+        ORDER BY o.id DESC
+    """, (uid,)).fetchall()]
+
+    repairs = [dict(r) for r in conn.execute(
+        "SELECT * FROM repairs WHERE user_id = ? ORDER BY id DESC", (uid,)
+    ).fetchall()]
+
+    vault_reqs = [dict(r) for r in conn.execute(
+        "SELECT * FROM vault_requests WHERE user_id = ? ORDER BY id DESC", (uid,)
+    ).fetchall()]
+    conn.close()
+
+    return jsonify({
+        "authenticated": True,
+        "user": dict(user),
+        "orders": orders,
+        "repairs": repairs,
+        "vault_requests": vault_reqs
+    })
+
+
+# -------------------- SEIFS & DATU ATGŪŠANAS PAKALPOJUMI (KLIENTIEM) --------------------
+
+@app.route("/api/vault/services", methods=["GET"])
+def api_vault_services():
+    return jsonify(VAULT_SERVICES)
+
+
+@app.route("/api/vault/requests", methods=["POST"])
+@customer_required
+def create_vault_request():
+    uid = session["user_id"]
+    service_id = request.form.get("service_id", "").strip()
+    notes = request.form.get("notes", "").strip()
+    srv = next((s for s in VAULT_SERVICES if s["id"] == service_id), VAULT_SERVICES[0])
+
+    uploaded = request.files.get("archive_file")
+    original_filename = ""
+    stored_filename = ""
+    file_size = 0
+    file_sha256 = ""
+    archive_info = "Bez pievienota faila (klātienes / attālināts pakalpojums)"
+
+    if uploaded and uploaded.filename:
+        safe_name = secure_filename(uploaded.filename)
+        ext = os.path.splitext(safe_name)[1].lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            return jsonify({"error": f"Neatbalstīts faila formāts ({ext}). Atļauti: .rar, .zip, .7z, .pdf, .docx, .txt"}), 400
+
+        stored_filename = f"{uuid.uuid4().hex[:12]}_{safe_name}"
+        full_path = os.path.join(UPLOAD_DIR, stored_filename)
+        uploaded.save(full_path)
+
+        meta = inspect_uploaded_archive(full_path, safe_name)
+        original_filename = safe_name
+        file_size = meta["file_size"]
+        file_sha256 = meta["file_sha256"]
+        archive_info = meta["archive_info"]
+
+    conn = get_db()
+    while True:
+        ticket_code = f"VF-{random.randint(2001, 9999)}"
+        if not conn.execute("SELECT 1 FROM vault_requests WHERE ticket_code = ?", (ticket_code,)).fetchone():
+            break
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn.execute("""
+        INSERT INTO vault_requests (
+            ticket_code, user_id, service_name, original_filename, stored_filename,
+            file_size, file_sha256, archive_info, notes, price, status, admin_reply, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Saņemts', 'Fails un pieprasījums nodots Seifa speciālistam.', ?)
+    """, (
+        ticket_code, uid, srv["name"], original_filename, stored_filename,
+        file_size, file_sha256, archive_info, notes, srv["price"], now
+    ))
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "ok": True,
+        "ticket_code": ticket_code,
+        "archive_info": archive_info,
+        "file_sha256": file_sha256
+    })
+
+
+# -------------------- VEIKALS, KONFIGURATORS, REMONTS, AI --------------------
+
 @app.route("/api/stats", methods=["GET"])
 def api_stats():
     return jsonify(get_stats())
@@ -119,13 +320,14 @@ def api_workshop_live():
 def api_ai_chat():
     data = request.get_json(force=True)
     message = data.get("message", "")
-    result = ask_bunkurs_ai(message, vault_unlocked=bool(session.get("vault_unlocked")))
+    is_admin = bool(session.get("admin_unlocked") or session.get("vault_unlocked"))
+    result = ask_bunkurs_ai(message, vault_unlocked=is_admin)
     return jsonify(result)
 
 
 @app.route("/api/services", methods=["GET"])
 def api_services():
-    services_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "services.json")
+    services_path = os.path.join(BASE_DIR, "data", "services.json")
     if os.path.exists(services_path):
         with open(services_path, "r", encoding="utf-8") as f:
             return jsonify(json.load(f))
@@ -174,6 +376,8 @@ def api_diagnostics_script():
 def list_pcs():
     q = request.args.get("q", "").strip()
     category = request.args.get("category", "").strip()
+    item_type = request.args.get("item_type", "").strip()
+    condition = request.args.get("condition", "").strip()
     sort = request.args.get("sort", "default").strip()
 
     sql = "SELECT * FROM pcs WHERE 1=1"
@@ -185,6 +389,13 @@ def list_pcs():
     if category:
         sql += " AND category = ?"
         params.append(category)
+    if item_type:
+        sql += " AND item_type = ?"
+        params.append(item_type)
+    if condition == "new":
+        sql += " AND is_new = 1"
+    elif condition == "used":
+        sql += " AND is_new = 0"
 
     if sort == "price_asc":
         sql += " ORDER BY CASE WHEN status = 'available' THEN 0 ELSE 1 END, price ASC"
@@ -199,55 +410,6 @@ def list_pcs():
     return jsonify(rows)
 
 
-@app.route("/api/pcs", methods=["POST"])
-@vault_required
-def add_pc():
-    data = request.get_json(force=True)
-    name = data.get("name", "").strip()
-    category = data.get("category", "Spēlēm").strip()
-    specs = data.get("specs", "").strip()
-    condition = data.get("condition", "").strip()
-    warranty = data.get("warranty", "12 mēnešu garantija").strip() or "12 mēnešu garantija"
-    price = float(data.get("price", 0))
-
-    if not name or not specs or price <= 0:
-        return jsonify({"error": "Norādi nosaukumu, specifikāciju un cenu"}), 400
-
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO pcs (name, category, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, 'available', ?)",
-        (name, category, specs, condition or "Pārbaudīts darbnīcā", price, warranty)
-    )
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
-
-
-@app.route("/api/pcs/<int:pc_id>/sold", methods=["POST"])
-@vault_required
-def mark_pc_sold(pc_id):
-    conn = get_db()
-    row = conn.execute("SELECT status FROM pcs WHERE id = ?", (pc_id,)).fetchone()
-    if not row:
-        conn.close()
-        return jsonify({"error": "Dators nav atrasts"}), 404
-    new_status = "available" if row["status"] == "sold" else "sold"
-    conn.execute("UPDATE pcs SET status = ? WHERE id = ?", (new_status, pc_id))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True, "status": new_status})
-
-
-@app.route("/api/pcs/<int:pc_id>", methods=["DELETE"])
-@vault_required
-def delete_pc(pc_id):
-    conn = get_db()
-    conn.execute("DELETE FROM pcs WHERE id = ?", (pc_id,))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
-
-
 @app.route("/api/orders", methods=["POST"])
 def create_order():
     data = request.get_json(force=True)
@@ -257,11 +419,19 @@ def create_order():
     contact = data.get("contact", "").strip()
     note = data.get("note", "").strip()
     promo_code = data.get("promo_code", "").strip()
-
-    if not customer_name or not contact or (not pc_id and not custom_title):
-        return jsonify({"error": "Aizpildi vārdu un kontaktinformāciju"}), 400
+    user_id = session.get("user_id")
 
     conn = get_db()
+    if user_id and (not customer_name or not contact):
+        u = conn.execute("SELECT name, email, phone FROM users WHERE id = ?", (user_id,)).fetchone()
+        if u:
+            customer_name = customer_name or u["name"]
+            contact = contact or f"{u['phone']} ({u['email']})"
+
+    if not customer_name or not contact or (not pc_id and not custom_title):
+        conn.close()
+        return jsonify({"error": "Aizpildi vārdu un kontaktinformāciju"}), 400
+
     base_price = float(data.get("base_price", 0))
     if pc_id:
         pc_row = conn.execute("SELECT price FROM pcs WHERE id = ?", (pc_id,)).fetchone()
@@ -270,47 +440,12 @@ def create_order():
 
     promo = apply_promo(base_price, promo_code)
     conn.execute(
-        "INSERT INTO orders (pc_id, custom_title, promo_code, final_price, customer_name, contact, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)",
-        (pc_id or None, custom_title, promo["code"], promo["final_price"], customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        "INSERT INTO orders (user_id, pc_id, custom_title, promo_code, final_price, customer_name, contact, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)",
+        (user_id, pc_id or None, custom_title, promo["code"], promo["final_price"], customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
     return jsonify({"ok": True, "final_price": promo["final_price"], "discount_applied": promo["valid"]})
-
-
-@app.route("/api/orders", methods=["GET"])
-@vault_required
-def list_orders():
-    conn = get_db()
-    rows = conn.execute("""
-        SELECT o.*,
-               COALESCE(p.name, o.custom_title, 'Individuāla komplektācija') AS pc_name,
-               CASE WHEN o.final_price > 0 THEN o.final_price ELSE COALESCE(p.price, 0) END AS pc_price
-        FROM orders o
-        LEFT JOIN pcs p ON o.pc_id = p.id
-        ORDER BY o.id DESC
-    """).fetchall()
-    conn.close()
-    return jsonify([dict(r) for r in rows])
-
-
-@app.route("/api/orders/<int:order_id>/status", methods=["POST"])
-@vault_required
-def update_order_status(order_id):
-    data = request.get_json(force=True)
-    status = data.get("status", "Jauns")
-    conn = get_db()
-    order = conn.execute("SELECT pc_id FROM orders WHERE id = ?", (order_id,)).fetchone()
-    if not order:
-        conn.close()
-        return jsonify({"error": "Pasūtījums nav atrasts"}), 404
-
-    conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
-    if status == "Apstiprināts" and order["pc_id"]:
-        conn.execute("UPDATE pcs SET status = 'sold' WHERE id = ?", (order["pc_id"],))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
 
 
 @app.route("/api/repairs", methods=["POST"])
@@ -322,6 +457,7 @@ def create_repair():
     service_type = data.get("service_type", "Klātienē").strip()
     problem = data.get("problem", "").strip()
     preferred_time = data.get("preferred_time", "").strip().replace("T", " ")
+    user_id = session.get("user_id")
 
     if not customer_name or not contact or not device or not problem:
         return jsonify({"error": "Lūdzu aizpildi visus obligātos laukus"}), 400
@@ -333,8 +469,8 @@ def create_repair():
             break
 
     conn.execute(
-        "INSERT INTO repairs (code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, 'Gaida', 0, 'Pieteikums reģistrēts sistēmā.', ?, ?)",
-        (code, customer_name, contact, device, service_type, problem, preferred_time, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        "INSERT INTO repairs (user_id, code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'Gaida', 0, 'Pieteikums reģistrēts sistēmā.', ?, ?)",
+        (user_id, code, customer_name, contact, device, service_type, problem, preferred_time, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
@@ -353,65 +489,6 @@ def track_repair(code):
     if not row:
         return jsonify({"error": f"Remonta kods '{clean_code}' netika atrasts"}), 404
     return jsonify(dict(row))
-
-
-@app.route("/api/repairs", methods=["GET"])
-@vault_required
-def list_repairs():
-    conn = get_db()
-    rows = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
-    conn.close()
-    return jsonify(rows)
-
-
-@app.route("/api/repairs/<int:repair_id>", methods=["POST"])
-@vault_required
-def update_repair(repair_id):
-    data = request.get_json(force=True)
-    status = data.get("status", "Gaida")
-    price = float(data.get("price", 0))
-    tech_note = data.get("tech_note", "").strip()
-    conn = get_db()
-    conn.execute(
-        "UPDATE repairs SET status = ?, price = ?, tech_note = ? WHERE id = ?",
-        (status, price, tech_note, repair_id)
-    )
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
-
-
-@app.route("/api/export/repairs.csv", methods=["GET"])
-@vault_required
-def export_repairs_csv():
-    conn = get_db()
-    rows = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
-    conn.close()
-    csv_bytes = generate_repairs_csv(rows)
-    return Response(
-        csv_bytes,
-        mimetype="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
-    )
-
-
-@app.route("/api/vault/analytics", methods=["GET"])
-@vault_required
-def vault_analytics():
-    conn = get_db()
-    sold_pcs = conn.execute("SELECT COALESCE(SUM(price), 0) FROM pcs WHERE status = 'sold'").fetchone()[0]
-    repair_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
-    gaida = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gaida'").fetchone()[0]
-    procesa = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Procesā'").fetchone()[0]
-    gatavs = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
-    ai_count = conn.execute("SELECT COUNT(*) FROM ai_logs").fetchone()[0]
-    conn.close()
-    return jsonify({
-        "store_revenue": round(float(sold_pcs), 2),
-        "repair_revenue": round(float(repair_rev), 2),
-        "repairs_by_status": {"Gaida": gaida, "Procesā": procesa, "Gatavs": gatavs},
-        "ai_queries": ai_count
-    })
 
 
 @app.route("/api/reviews", methods=["GET"])
@@ -443,45 +520,220 @@ def create_review():
     return jsonify({"ok": True})
 
 
-@app.route("/api/vault/status", methods=["GET"])
-def vault_status():
-    return jsonify({"unlocked": bool(session.get("vault_unlocked"))})
+# -------------------- SLEPENĀ ADMINISTRATORA API (/bunkurs-admin) --------------------
+
+@app.route("/api/admin/status", methods=["GET"])
+def admin_status():
+    return jsonify({"unlocked": bool(session.get("admin_unlocked") or session.get("vault_unlocked"))})
 
 
-@app.route("/api/vault/login", methods=["POST"])
-def vault_login():
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
     data = request.get_json(force=True)
-    if str(data.get("pin", "")).strip() == MASTER_PIN:
+    username = str(data.get("username", "admin")).strip().lower()
+    password = str(data.get("password", "")).strip()
+
+    conn = get_db()
+    admin_row = conn.execute("SELECT * FROM users WHERE role = 'admin' LIMIT 1").fetchone()
+    conn.close()
+
+    valid_user = username in ("admin", "admin@datorubunkurs.lv")
+    valid_pass = (password == MASTER_PIN) or (admin_row and check_password_hash(admin_row["password_hash"], password))
+    if valid_user and valid_pass:
+        session["admin_unlocked"] = True
         session["vault_unlocked"] = True
         return jsonify({"ok": True})
-    return jsonify({"error": "Nepareizs PIN kods"}), 403
+    return jsonify({"error": "Nepareizs administratora lietotājvārds vai parole!"}), 403
 
 
-@app.route("/api/vault/logout", methods=["POST"])
-def vault_logout():
+@app.route("/api/admin/logout", methods=["POST"])
+def admin_logout():
+    session.pop("admin_unlocked", None)
     session.pop("vault_unlocked", None)
     return jsonify({"ok": True})
 
 
-@app.route("/api/vault/notes", methods=["GET"])
-@vault_required
-def list_notes():
-    q = request.args.get("q", "").strip()
+@app.route("/api/admin/overview", methods=["GET"])
+@admin_required
+def admin_overview():
     conn = get_db()
-    if q:
-        like = f"%{q}%"
-        rows = conn.execute(
-            "SELECT * FROM vault_notes WHERE title LIKE ? OR symptoms LIKE ? OR solution LIKE ? OR command LIKE ? ORDER BY id DESC",
-            (like, like, like, like)
-        ).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM vault_notes ORDER BY id DESC").fetchall()
+    orders = [dict(r) for r in conn.execute("""
+        SELECT o.*,
+               u.email AS user_email,
+               COALESCE(p.name, o.custom_title, 'Individuāla komplektācija') AS pc_name,
+               COALESCE(p.item_type, 'Dators') AS item_type,
+               COALESCE(p.is_new, 1) AS is_new,
+               CASE WHEN o.final_price > 0 THEN o.final_price ELSE COALESCE(p.price, 0) END AS pc_price
+        FROM orders o
+        LEFT JOIN pcs p ON o.pc_id = p.id
+        LEFT JOIN users u ON o.user_id = u.id
+        ORDER BY o.id DESC
+    """).fetchall()]
+
+    vault_reqs = [dict(r) for r in conn.execute("""
+        SELECT vr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone
+        FROM vault_requests vr
+        LEFT JOIN users u ON vr.user_id = u.id
+        ORDER BY vr.id DESC
+    """).fetchall()]
+
+    repairs = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
+    pcs = [dict(r) for r in conn.execute("SELECT * FROM pcs ORDER BY id DESC").fetchall()]
+    users = [dict(r) for r in conn.execute("SELECT id, name, email, phone, role, created_at FROM users ORDER BY id DESC").fetchall()]
+    notes = [dict(r) for r in conn.execute("SELECT * FROM vault_notes ORDER BY id DESC").fetchall()]
+
+    sold_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM pcs WHERE status = 'sold'").fetchone()[0]
+    rep_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
+    vault_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM vault_requests WHERE status = 'Gatavs'").fetchone()[0]
     conn.close()
-    return jsonify([dict(r) for r in rows])
+
+    return jsonify({
+        "kpis": {
+            "total_revenue": round(float(sold_rev + rep_rev + vault_rev), 2),
+            "customers_count": sum(1 for u in users if u["role"] == "customer"),
+            "new_orders": sum(1 for o in orders if o["status"] == "Jauns"),
+            "vault_tickets": len(vault_reqs),
+            "active_repairs": sum(1 for r in repairs if r["status"] != "Gatavs")
+        },
+        "orders": orders,
+        "vault_requests": vault_reqs,
+        "repairs": repairs,
+        "pcs": pcs,
+        "users": users,
+        "notes": notes
+    })
+
+
+@app.route("/api/admin/vault-requests/<int:req_id>", methods=["POST"])
+@admin_required
+def admin_update_vault_request(req_id):
+    data = request.get_json(force=True)
+    status = data.get("status", "Saņemts")
+    admin_reply = data.get("admin_reply", "").strip()
+    conn = get_db()
+    conn.execute(
+        "UPDATE vault_requests SET status = ?, admin_reply = ? WHERE id = ?",
+        (status, admin_reply, req_id)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/uploads/<int:req_id>", methods=["GET"])
+@admin_required
+def admin_download_upload(req_id):
+    conn = get_db()
+    row = conn.execute("SELECT original_filename, stored_filename FROM vault_requests WHERE id = ?", (req_id,)).fetchone()
+    conn.close()
+    if not row or not row["stored_filename"]:
+        return "<h2>Fails netika atrasts.</h2>", 404
+    return send_from_directory(UPLOAD_DIR, row["stored_filename"], as_attachment=True, download_name=row["original_filename"])
+
+
+@app.route("/api/pcs", methods=["POST"])
+@admin_required
+def add_pc():
+    data = request.get_json(force=True)
+    name = data.get("name", "").strip()
+    category = data.get("category", "Spēlēm").strip()
+    item_type = data.get("item_type", "Dators").strip()
+    is_new = 1 if str(data.get("is_new", "1")) in ("1", "true", "True", "Jauns") else 0
+    specs = data.get("specs", "").strip()
+    condition = data.get("condition", "").strip()
+    warranty = data.get("warranty", "12 mēnešu garantija").strip() or "12 mēnešu garantija"
+    price = float(data.get("price", 0))
+
+    if not name or not specs or price <= 0:
+        return jsonify({"error": "Norādi nosaukumu, specifikāciju un cenu"}), 400
+
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO pcs (name, category, item_type, is_new, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, ?, 'available', ?)",
+        (name, category, item_type, is_new, specs, condition or ("Jauna prece iepakojumā" if is_new else "Pārbaudīts darbnīcā"), price, warranty)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/pcs/<int:pc_id>/sold", methods=["POST"])
+@admin_required
+def mark_pc_sold(pc_id):
+    conn = get_db()
+    row = conn.execute("SELECT status FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": "Prece nav atrasta"}), 404
+    new_status = "available" if row["status"] == "sold" else "sold"
+    conn.execute("UPDATE pcs SET status = ? WHERE id = ?", (new_status, pc_id))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "status": new_status})
+
+
+@app.route("/api/pcs/<int:pc_id>", methods=["DELETE"])
+@admin_required
+def delete_pc(pc_id):
+    conn = get_db()
+    conn.execute("DELETE FROM pcs WHERE id = ?", (pc_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/orders/<int:order_id>/status", methods=["POST"])
+@admin_required
+def update_order_status(order_id):
+    data = request.get_json(force=True)
+    status = data.get("status", "Jauns")
+    conn = get_db()
+    order = conn.execute("SELECT pc_id FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if not order:
+        conn.close()
+        return jsonify({"error": "Pasūtījums nav atrasts"}), 404
+
+    conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
+    if status == "Apstiprināts" and order["pc_id"]:
+        conn.execute("UPDATE pcs SET status = 'sold' WHERE id = ?", (order["pc_id"],))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/repairs/<int:repair_id>", methods=["POST"])
+@admin_required
+def update_repair(repair_id):
+    data = request.get_json(force=True)
+    status = data.get("status", "Gaida")
+    price = float(data.get("price", 0))
+    tech_note = data.get("tech_note", "").strip()
+    conn = get_db()
+    conn.execute(
+        "UPDATE repairs SET status = ?, price = ?, tech_note = ? WHERE id = ?",
+        (status, price, tech_note, repair_id)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/export/repairs.csv", methods=["GET"])
+@admin_required
+def export_repairs_csv():
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
+    conn.close()
+    csv_bytes = generate_repairs_csv(rows)
+    return Response(
+        csv_bytes,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
+    )
 
 
 @app.route("/api/vault/notes", methods=["POST"])
-@vault_required
+@admin_required
 def add_note():
     data = request.get_json(force=True)
     title = data.get("title", "").strip()
@@ -504,7 +756,7 @@ def add_note():
 
 
 @app.route("/api/vault/notes/<int:note_id>", methods=["DELETE"])
-@vault_required
+@admin_required
 def delete_note(note_id):
     conn = get_db()
     conn.execute("DELETE FROM vault_notes WHERE id = ?", (note_id,))
