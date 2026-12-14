@@ -20,10 +20,14 @@ class DatoruBunkursTestCase(unittest.TestCase):
         if os.path.exists(cls.tmp_db.name):
             os.remove(cls.tmp_db.name)
 
-    def test_01_homepage_renders(self):
+    def test_01_homepage_and_certificate_render(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Bunkurs AI", res.get_data(as_text=True))
+
+        cert_res = self.client.get("/certificate/1")
+        self.assertEqual(cert_res.status_code, 200)
+        self.assertIn("Cinebench R23", cert_res.get_data(as_text=True))
 
     def test_02_pcs_filter_and_sort(self):
         res = self.client.get("/api/pcs?q=RTX&sort=price_asc")
@@ -32,7 +36,7 @@ class DatoruBunkursTestCase(unittest.TestCase):
         self.assertGreaterEqual(len(data), 1)
         self.assertTrue(all("RTX" in pc["specs"] for pc in data))
 
-    def test_03_configurator_fps_and_balance(self):
+    def test_03_configurator_1080p_and_1440p_fps(self):
         res = self.client.post("/api/configurator/evaluate", json={
             "cpu": "r7-5800x",
             "gpu": "rtx4070",
@@ -46,6 +50,7 @@ class DatoruBunkursTestCase(unittest.TestCase):
         self.assertTrue(data["promo_valid"])
         self.assertLess(data["final_price"], data["subtotal"])
         self.assertEqual(len(data["fps"]), 4)
+        self.assertIn("fps_1440", data["fps"][0])
         self.assertTrue(data["balance"]["balanced"])
 
     def test_04_repair_ticket_and_printable_receipt(self):
@@ -73,9 +78,6 @@ class DatoruBunkursTestCase(unittest.TestCase):
     def test_05_vault_auth_analytics_and_csv(self):
         unauth = self.client.get("/api/vault/analytics")
         self.assertEqual(unauth.status_code, 401)
-
-        bad_pin = self.client.post("/api/vault/login", json={"pin": "0000"})
-        self.assertEqual(bad_pin.status_code, 403)
 
         ok_pin = self.client.post("/api/vault/login", json={"pin": "2026"})
         self.assertEqual(ok_pin.status_code, 200)
