@@ -24,12 +24,16 @@ from services import (
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
-app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # Līdz 25 MB failam
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+PRODUCT_IMG_DIR = os.path.join(BASE_DIR, "static", "product_images")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+os.makedirs(PRODUCT_IMG_DIR, exist_ok=True)
+
 ALLOWED_EXTENSIONS = {".rar", ".zip", ".7z", ".pdf", ".docx", ".xlsx", ".txt"}
+ALLOWED_IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 MASTER_PIN = "2026"
 
 DEFAULT_SERVICES = [
@@ -83,6 +87,18 @@ def customer_required(fn):
             return jsonify({"error": "Lūdzu vispirms ielogojies vai piereģistrējies!"}), 401
         return fn(*args, **kwargs)
     return wrapper
+
+
+def _save_product_image(file_storage):
+    if not file_storage or not file_storage.filename:
+        return ""
+    safe = secure_filename(file_storage.filename)
+    ext = os.path.splitext(safe)[1].lower()
+    if ext not in ALLOWED_IMAGES:
+        return None
+    stored = f"{uuid.uuid4().hex[:12]}{ext}"
+    file_storage.save(os.path.join(PRODUCT_IMG_DIR, stored))
+    return stored
 
 
 # -------------------- PUBLISKĀS UN SLEPENĀS LAPAS --------------------
@@ -201,7 +217,7 @@ def auth_me():
         return jsonify({"authenticated": False})
 
     orders = [dict(r) for r in conn.execute("""
-        SELECT o.*, COALESCE(p.name, o.custom_title, 'Individuāls pasūtījums') AS item_name,
+        SELECT o.*, COALESCE(p.name, o.custom_title, 'Pasūtījums') AS item_name,
                COALESCE(p.item_type, 'Dators') AS item_type,
                COALESCE(p.is_new, 1) AS is_new
         FROM orders o
@@ -217,6 +233,10 @@ def auth_me():
     vault_reqs = [dict(r) for r in conn.execute(
         "SELECT * FROM vault_requests WHERE user_id = ? ORDER BY id DESC", (uid,)
     ).fetchall()]
+
+    trade_ins = [dict(r) for r in conn.execute(
+        "SELECT * FROM trade_ins WHERE user_id = ? ORDER BY id DESC", (uid,)
+    ).fetchall()]
     conn.close()
 
     return jsonify({
@@ -224,11 +244,58 @@ def auth_me():
         "user": dict(user),
         "orders": orders,
         "repairs": repairs,
-        "vault_requests": vault_reqs
+        "vault_requests": vault_reqs,
+        "trade_ins": trade_ins
     })
 
 
-# -------------------- SEIFS & DATU ATGŪŠANAS PAKALPOJUMI (KLIENTIEM) --------------------
+# -------------------- TRADE-IN (PĀRDOD VAI MAINI SAVU TEHNIKU) --------------------
+
+@app.route("/api/trade-ins", methods=["POST"])
+def create_trade_in():
+    if request.content_type and "multipart/form-data" in request.content_type:
+        customer_name = request.form.get("customer_name", "").strip()
+        contact = request.form.get("contact", "").strip()
+        item_title = request.form.get("item_title", "").strip()
+        specs = request.form.get("specs", "").strip()
+        condition_note = request.form.get("condition_note", "").strip()
+        desired_price = float(request.form.get("desired_price", 0) or 0)
+        photo = _save_product_image(request.files.get("photo"))
+        if photo is None:
+            return jsonify({"error": "Atļautie attēlu formāti: JPG, PNG, WEBP"}), 400
+    else:
+        data = request.get_json(force=True)
+        customer_name = data.get("customer_name", "").strip()
+        contact = data.get("contact", "").strip()
+        item_title = data.get("item_title", "").strip()
+        specs = data.get("specs", "").strip()
+        condition_note = data.get("condition_note", "").strip()
+        desired_price = float(data.get("desired_price", 0) or 0)
+        photo = ""
+
+    user_id = session.get("user_id")
+    conn = get_db()
+    if user_id and (not customer_name or not contact):
+        u = conn.execute("SELECT name, email, phone FROM users WHERE id = ?", (user_id,)).fetchone()
+        if u:
+            customer_name = customer_name or u["name"]
+            contact = contact or f"{u['phone']} ({u['email']})"
+
+    if not customer_name or not contact or not item_title or not specs:
+        conn.close()
+        return jsonify({"error": "Aizpildi vārdu, kontaktus, preces nosaukumu un parametrus."}), 400
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn.execute("""
+        INSERT INTO trade_ins (user_id, customer_name, contact, item_title, specs, condition_note, desired_price, photo_filename, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)
+    """, (user_id, customer_name, contact, item_title, specs, condition_note, desired_price, photo, now))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+# -------------------- SEIFS & DATU ATGŪŠANAS PAKALPOJUMI --------------------
 
 @app.route("/api/vault/services", methods=["GET"])
 def api_vault_services():
@@ -293,7 +360,7 @@ def create_vault_request():
     })
 
 
-# -------------------- VEIKALS, KONFIGURATORS, REMONTS, AI --------------------
+# -------------------- VEIKALS, GROZS, KONFIGURATORS, REMONTS, AI --------------------
 
 @app.route("/api/stats", methods=["GET"])
 def api_stats():
@@ -415,6 +482,8 @@ def create_order():
     data = request.get_json(force=True)
     pc_id = data.get("pc_id")
     custom_title = data.get("custom_title", "").strip()
+    cart_items = data.get("items") or []
+    delivery_method = data.get("delivery_method", "Saņemšana klātienē").strip()
     customer_name = data.get("customer_name", "").strip()
     contact = data.get("contact", "").strip()
     note = data.get("note", "").strip()
@@ -428,24 +497,67 @@ def create_order():
             customer_name = customer_name or u["name"]
             contact = contact or f"{u['phone']} ({u['email']})"
 
-    if not customer_name or not contact or (not pc_id and not custom_title):
+    if not customer_name or not contact or (not pc_id and not custom_title and not cart_items):
         conn.close()
-        return jsonify({"error": "Aizpildi vārdu un kontaktinformāciju"}), 400
+        return jsonify({"error": "Aizpildi vārdu, kontaktinformāciju un izvēlies preci."}), 400
+
+    delivery_fee = 3.0 if ("Omniva" in delivery_method or "DPD" in delivery_method) else 0.0
+
+    if cart_items:
+        subtotal = 0.0
+        resolved_items = []
+        for it in cart_items:
+            pid = int(it.get("id", 0))
+            qty = max(1, int(it.get("qty", 1)))
+            row = conn.execute("SELECT id, name, price, stock_qty, is_new, item_type FROM pcs WHERE id = ?", (pid,)).fetchone()
+            if row:
+                actual_qty = min(qty, max(1, int(row["stock_qty"])))
+                subtotal += float(row["price"]) * actual_qty
+                resolved_items.append({
+                    "id": row["id"],
+                    "name": row["name"],
+                    "qty": actual_qty,
+                    "price": float(row["price"]),
+                    "is_new": row["is_new"],
+                    "item_type": row["item_type"]
+                })
+                new_qty = max(0, int(row["stock_qty"]) - actual_qty)
+                new_status = "sold" if new_qty == 0 else "available"
+                conn.execute("UPDATE pcs SET stock_qty = ?, status = ? WHERE id = ?", (new_qty, new_status, row["id"]))
+
+        promo = apply_promo(subtotal, promo_code)
+        final_total = round(promo["final_price"] + delivery_fee, 2)
+        summary_title = ", ".join(f"{x['name']} x{x['qty']}" for x in resolved_items) or "Groza pasūtījums"
+        first_pc_id = resolved_items[0]["id"] if len(resolved_items) == 1 else None
+
+        conn.execute(
+            """INSERT INTO orders (user_id, pc_id, custom_title, items_json, delivery_method, promo_code, final_price, customer_name, contact, note, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)""",
+            (user_id, first_pc_id, summary_title, json.dumps(resolved_items, ensure_ascii=False), delivery_method, promo["code"], final_total, customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        )
+        conn.commit()
+        conn.close()
+        return jsonify({"ok": True, "final_price": final_total, "discount_applied": promo["valid"]})
 
     base_price = float(data.get("base_price", 0))
     if pc_id:
-        pc_row = conn.execute("SELECT price FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+        pc_row = conn.execute("SELECT price, stock_qty FROM pcs WHERE id = ?", (pc_id,)).fetchone()
         if pc_row:
             base_price = float(pc_row["price"])
+            new_qty = max(0, int(pc_row["stock_qty"]) - 1)
+            new_status = "sold" if new_qty == 0 else "available"
+            conn.execute("UPDATE pcs SET stock_qty = ?, status = ? WHERE id = ?", (new_qty, new_status, pc_id))
 
     promo = apply_promo(base_price, promo_code)
+    final_total = round(promo["final_price"] + delivery_fee, 2)
     conn.execute(
-        "INSERT INTO orders (user_id, pc_id, custom_title, promo_code, final_price, customer_name, contact, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Jauns', ?)",
-        (user_id, pc_id or None, custom_title, promo["code"], promo["final_price"], customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        """INSERT INTO orders (user_id, pc_id, custom_title, items_json, delivery_method, promo_code, final_price, customer_name, contact, note, status, created_at)
+           VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, 'Jauns', ?)""",
+        (user_id, pc_id or None, custom_title, delivery_method, promo["code"], final_total, customer_name, contact, note, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
     conn.commit()
     conn.close()
-    return jsonify({"ok": True, "final_price": promo["final_price"], "discount_applied": promo["valid"]})
+    return jsonify({"ok": True, "final_price": final_total, "discount_applied": promo["valid"]})
 
 
 @app.route("/api/repairs", methods=["POST"])
@@ -560,8 +672,8 @@ def admin_overview():
     orders = [dict(r) for r in conn.execute("""
         SELECT o.*,
                u.email AS user_email,
-               COALESCE(p.name, o.custom_title, 'Individuāla komplektācija') AS pc_name,
-               COALESCE(p.item_type, 'Dators') AS item_type,
+               COALESCE(NULLIF(o.custom_title, ''), p.name, 'Pasūtījums') AS pc_name,
+               COALESCE(p.item_type, 'Pasūtījums') AS item_type,
                COALESCE(p.is_new, 1) AS is_new,
                CASE WHEN o.final_price > 0 THEN o.final_price ELSE COALESCE(p.price, 0) END AS pc_price
         FROM orders o
@@ -577,12 +689,12 @@ def admin_overview():
         ORDER BY vr.id DESC
     """).fetchall()]
 
+    trade_ins = [dict(r) for r in conn.execute("SELECT * FROM trade_ins ORDER BY id DESC").fetchall()]
     repairs = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
     pcs = [dict(r) for r in conn.execute("SELECT * FROM pcs ORDER BY id DESC").fetchall()]
     users = [dict(r) for r in conn.execute("SELECT id, name, email, phone, role, created_at FROM users ORDER BY id DESC").fetchall()]
-    notes = [dict(r) for r in conn.execute("SELECT * FROM vault_notes ORDER BY id DESC").fetchall()]
 
-    sold_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM pcs WHERE status = 'sold'").fetchone()[0]
+    sold_rev = conn.execute("SELECT COALESCE(SUM(final_price), 0) FROM orders WHERE status = 'Apstiprināts'").fetchone()[0]
     rep_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM repairs WHERE status = 'Gatavs'").fetchone()[0]
     vault_rev = conn.execute("SELECT COALESCE(SUM(price), 0) FROM vault_requests WHERE status = 'Gatavs'").fetchone()[0]
     conn.close()
@@ -593,15 +705,28 @@ def admin_overview():
             "customers_count": sum(1 for u in users if u["role"] == "customer"),
             "new_orders": sum(1 for o in orders if o["status"] == "Jauns"),
             "vault_tickets": len(vault_reqs),
-            "active_repairs": sum(1 for r in repairs if r["status"] != "Gatavs")
+            "trade_ins_count": len(trade_ins)
         },
         "orders": orders,
         "vault_requests": vault_reqs,
+        "trade_ins": trade_ins,
         "repairs": repairs,
         "pcs": pcs,
-        "users": users,
-        "notes": notes
+        "users": users
     })
+
+
+@app.route("/api/admin/trade-ins/<int:tid>", methods=["POST"])
+@admin_required
+def admin_update_trade_in(tid):
+    data = request.get_json(force=True)
+    status = data.get("status", "Jauns")
+    admin_offer = data.get("admin_offer", "").strip()
+    conn = get_db()
+    conn.execute("UPDATE trade_ins SET status = ?, admin_offer = ? WHERE id = ?", (status, admin_offer, tid))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/vault-requests/<int:req_id>", methods=["POST"])
@@ -634,23 +759,86 @@ def admin_download_upload(req_id):
 @app.route("/api/pcs", methods=["POST"])
 @admin_required
 def add_pc():
-    data = request.get_json(force=True)
-    name = data.get("name", "").strip()
-    category = data.get("category", "Spēlēm").strip()
-    item_type = data.get("item_type", "Dators").strip()
-    is_new = 1 if str(data.get("is_new", "1")) in ("1", "true", "True", "Jauns") else 0
-    specs = data.get("specs", "").strip()
-    condition = data.get("condition", "").strip()
-    warranty = data.get("warranty", "12 mēnešu garantija").strip() or "12 mēnešu garantija"
-    price = float(data.get("price", 0))
+    if request.content_type and "multipart/form-data" in request.content_type:
+        name = request.form.get("name", "").strip()
+        category = request.form.get("category", "Spēlēm").strip()
+        item_type = request.form.get("item_type", "Dators").strip()
+        is_new = 1 if str(request.form.get("is_new", "1")) in ("1", "true", "True", "Jauns") else 0
+        grade = request.form.get("grade", "Jauns" if is_new else "A+ (Kā jauns)").strip()
+        stock_qty = max(1, int(request.form.get("stock_qty", 1) or 1))
+        specs = request.form.get("specs", "").strip()
+        condition = request.form.get("condition", "").strip()
+        warranty = request.form.get("warranty", "12 mēnešu garantija").strip() or "12 mēnešu garantija"
+        price = float(request.form.get("price", 0) or 0)
+        image_filename = _save_product_image(request.files.get("image"))
+        if image_filename is None:
+            return jsonify({"error": "Neatbalstīts attēla formāts (atļauti JPG, PNG, WEBP)"}), 400
+    else:
+        data = request.get_json(force=True)
+        name = data.get("name", "").strip()
+        category = data.get("category", "Spēlēm").strip()
+        item_type = data.get("item_type", "Dators").strip()
+        is_new = 1 if str(data.get("is_new", "1")) in ("1", "true", "True", "Jauns") else 0
+        grade = data.get("grade", "Jauns" if is_new else "A+ (Kā jauns)").strip()
+        stock_qty = max(1, int(data.get("stock_qty", 1) or 1))
+        specs = data.get("specs", "").strip()
+        condition = data.get("condition", "").strip()
+        warranty = data.get("warranty", "12 mēnešu garantija").strip() or "12 mēnešu garantija"
+        price = float(data.get("price", 0) or 0)
+        image_filename = ""
 
     if not name or not specs or price <= 0:
         return jsonify({"error": "Norādi nosaukumu, specifikāciju un cenu"}), 400
 
     conn = get_db()
     conn.execute(
-        "INSERT INTO pcs (name, category, item_type, is_new, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, ?, 'available', ?)",
-        (name, category, item_type, is_new, specs, condition or ("Jauna prece iepakojumā" if is_new else "Pārbaudīts darbnīcā"), price, warranty)
+        """INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, specs, condition, price, status, warranty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', ?)""",
+        (name, category, item_type, is_new, grade, stock_qty, image_filename, specs, condition or ("Jauna prece iepakojumā" if is_new else "Pārbaudīts darbnīcā"), price, warranty)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/pcs/<int:pc_id>/edit", methods=["POST"])
+@admin_required
+def edit_pc(pc_id):
+    conn = get_db()
+    existing = conn.execute("SELECT * FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"error": "Prece nav atrasta"}), 404
+
+    if request.content_type and "multipart/form-data" in request.content_type:
+        name = request.form.get("name", existing["name"]).strip()
+        price = float(request.form.get("price", existing["price"]) or existing["price"])
+        stock_qty = max(0, int(request.form.get("stock_qty", existing["stock_qty"])))
+        grade = request.form.get("grade", existing["grade"]).strip()
+        specs = request.form.get("specs", existing["specs"]).strip()
+        condition = request.form.get("condition", existing["condition"]).strip()
+        warranty = request.form.get("warranty", existing["warranty"]).strip()
+        new_img = _save_product_image(request.files.get("image"))
+        if new_img is None:
+            conn.close()
+            return jsonify({"error": "Atļautie attēlu formāti: JPG, PNG, WEBP"}), 400
+        image_filename = new_img if new_img else existing["image_filename"]
+    else:
+        data = request.get_json(force=True)
+        name = data.get("name", existing["name"]).strip()
+        price = float(data.get("price", existing["price"]))
+        stock_qty = max(0, int(data.get("stock_qty", existing["stock_qty"])))
+        grade = data.get("grade", existing["grade"]).strip()
+        specs = data.get("specs", existing["specs"]).strip()
+        condition = data.get("condition", existing["condition"]).strip()
+        warranty = data.get("warranty", existing["warranty"]).strip()
+        image_filename = existing["image_filename"]
+
+    status = "available" if stock_qty > 0 else "sold"
+    conn.execute(
+        """UPDATE pcs SET name = ?, price = ?, stock_qty = ?, grade = ?, specs = ?, condition = ?, warranty = ?, image_filename = ?, status = ?
+           WHERE id = ?""",
+        (name, price, stock_qty, grade, specs, condition, warranty, image_filename, status, pc_id)
     )
     conn.commit()
     conn.close()
@@ -661,12 +849,13 @@ def add_pc():
 @admin_required
 def mark_pc_sold(pc_id):
     conn = get_db()
-    row = conn.execute("SELECT status FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+    row = conn.execute("SELECT status, stock_qty FROM pcs WHERE id = ?", (pc_id,)).fetchone()
     if not row:
         conn.close()
         return jsonify({"error": "Prece nav atrasta"}), 404
     new_status = "available" if row["status"] == "sold" else "sold"
-    conn.execute("UPDATE pcs SET status = ? WHERE id = ?", (new_status, pc_id))
+    new_qty = max(1, int(row["stock_qty"])) if new_status == "available" else 0
+    conn.execute("UPDATE pcs SET status = ?, stock_qty = ? WHERE id = ?", (new_status, new_qty, pc_id))
     conn.commit()
     conn.close()
     return jsonify({"ok": True, "status": new_status})
@@ -694,8 +883,6 @@ def update_order_status(order_id):
         return jsonify({"error": "Pasūtījums nav atrasts"}), 404
 
     conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
-    if status == "Apstiprināts" and order["pc_id"]:
-        conn.execute("UPDATE pcs SET status = 'sold' WHERE id = ?", (order["pc_id"],))
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
@@ -730,39 +917,6 @@ def export_repairs_csv():
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
     )
-
-
-@app.route("/api/vault/notes", methods=["POST"])
-@admin_required
-def add_note():
-    data = request.get_json(force=True)
-    title = data.get("title", "").strip()
-    category = data.get("category", "Windows").strip()
-    symptoms = data.get("symptoms", "").strip()
-    solution = data.get("solution", "").strip()
-    command = data.get("command", "").strip()
-
-    if not title or not solution:
-        return jsonify({"error": "Norādi nosaukumu un risinājumu"}), 400
-
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO vault_notes (title, category, symptoms, solution, command) VALUES (?, ?, ?, ?, ?)",
-        (title, category, symptoms, solution, command)
-    )
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
-
-
-@app.route("/api/vault/notes/<int:note_id>", methods=["DELETE"])
-@admin_required
-def delete_note(note_id):
-    conn = get_db()
-    conn.execute("DELETE FROM vault_notes WHERE id = ?", (note_id,))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":
