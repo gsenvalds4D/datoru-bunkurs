@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from datetime import datetime
@@ -45,6 +46,7 @@ def init_db():
             grade TEXT NOT NULL DEFAULT 'A+',
             stock_qty INTEGER NOT NULL DEFAULT 1,
             image_filename TEXT DEFAULT '',
+            gallery_json TEXT DEFAULT '[]',
             specs TEXT NOT NULL,
             condition TEXT NOT NULL,
             price REAL NOT NULL,
@@ -61,6 +63,7 @@ def init_db():
             custom_title TEXT DEFAULT '',
             items_json TEXT DEFAULT '',
             delivery_method TEXT DEFAULT 'Saņemšana klātienē',
+            payment_method TEXT DEFAULT 'Apmaksa saņemot uz vietas',
             promo_code TEXT DEFAULT '',
             final_price REAL DEFAULT 0,
             customer_name TEXT NOT NULL,
@@ -114,6 +117,9 @@ def init_db():
             service_name TEXT NOT NULL,
             original_filename TEXT DEFAULT '',
             stored_filename TEXT DEFAULT '',
+            reply_original_filename TEXT DEFAULT '',
+            reply_stored_filename TEXT DEFAULT '',
+            ownership_confirmed INTEGER NOT NULL DEFAULT 1,
             file_size INTEGER DEFAULT 0,
             file_sha256 TEXT DEFAULT '',
             archive_info TEXT DEFAULT '',
@@ -162,17 +168,22 @@ def init_db():
     _ensure_column(cur, "pcs", "grade", "TEXT NOT NULL DEFAULT 'A+'")
     _ensure_column(cur, "pcs", "stock_qty", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "pcs", "image_filename", "TEXT DEFAULT ''")
+    _ensure_column(cur, "pcs", "gallery_json", "TEXT DEFAULT '[]'")
     _ensure_column(cur, "pcs", "warranty", "TEXT NOT NULL DEFAULT '12 mēnešu garantija'")
     _ensure_column(cur, "orders", "user_id", "INTEGER")
     _ensure_column(cur, "orders", "custom_title", "TEXT DEFAULT ''")
     _ensure_column(cur, "orders", "items_json", "TEXT DEFAULT ''")
     _ensure_column(cur, "orders", "delivery_method", "TEXT DEFAULT 'Saņemšana klātienē'")
+    _ensure_column(cur, "orders", "payment_method", "TEXT DEFAULT 'Apmaksa saņemot uz vietas'")
     _ensure_column(cur, "orders", "promo_code", "TEXT DEFAULT ''")
     _ensure_column(cur, "orders", "final_price", "REAL DEFAULT 0")
     _ensure_column(cur, "orders", "status", "TEXT NOT NULL DEFAULT 'Jauns'")
     _ensure_column(cur, "repairs", "user_id", "INTEGER")
     _ensure_column(cur, "repairs", "tech_note", "TEXT DEFAULT ''")
     _ensure_column(cur, "repairs", "preferred_time", "TEXT DEFAULT ''")
+    _ensure_column(cur, "vault_requests", "reply_original_filename", "TEXT DEFAULT ''")
+    _ensure_column(cur, "vault_requests", "reply_stored_filename", "TEXT DEFAULT ''")
+    _ensure_column(cur, "vault_requests", "ownership_confirmed", "INTEGER NOT NULL DEFAULT 1")
 
     if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -186,7 +197,7 @@ def init_db():
 
     if cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'available', ?)",
+            "INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, gallery_json, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, '', '[]', ?, ?, ?, 'available', ?)",
             [
                 ("Bunkurs Apex RTX 4070 Ultra", "Spēlēm", "Dators", 1, "Jauns", 2, "Intel Core i7-13700F | RTX 4070 12GB | 32GB DDR5 | 1TB NVMe", "Pilnīgi jauns, rūpnīcas komplektācija + Windows 11 Pro", 1340, "24 mēnešu garantija"),
                 ("Bunkurs Gaming Pro RTX", "Spēlēm", "Dators", 0, "A+ (Kā jauns)", 1, "Ryzen 5 5600X | RTX 3060 Ti 8GB | 16GB DDR4 | 1TB NVMe SSD", "FurMark max 65°C, svaiga Arctic MX-6 termopasta, Windows 11", 680, "12 mēnešu garantija"),
