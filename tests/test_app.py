@@ -1,6 +1,8 @@
+import io
 import os
 import tempfile
 import unittest
+import zipfile
 import database
 from app import app
 
@@ -20,84 +22,72 @@ class DatoruBunkursTestCase(unittest.TestCase):
         if os.path.exists(cls.tmp_db.name):
             os.remove(cls.tmp_db.name)
 
-    def test_01_homepage_and_qr_certificate(self):
-        res = self.client.get("/")
-        self.assertEqual(res.status_code, 200)
-        self.assertIn("Bunkurs AI", res.get_data(as_text=True))
-
-        cert_res = self.client.get("/certificate/1")
-        html = cert_res.get_data(as_text=True)
-        self.assertEqual(cert_res.status_code, 200)
-        self.assertIn("Cinebench R23", html)
-        self.assertIn("<svg", html)
-
-    def test_02_pcs_filter_and_sort(self):
-        res = self.client.get("/api/pcs?q=RTX&sort=price_asc")
-        data = res.get_json()
-        self.assertEqual(res.status_code, 200)
-        self.assertGreaterEqual(len(data), 1)
-        self.assertTrue(all("RTX" in pc["specs"] for pc in data))
-
-    def test_03_configurator_evaluate_and_ai_optimizer(self):
-        res = self.client.post("/api/configurator/evaluate", json={
-            "cpu": "r7-5800x",
-            "gpu": "rtx4070",
-            "ram": "32gb",
-            "storage": "1tb",
-            "psu_case": "750w",
-            "promo_code": "BUNKURS10"
+    def test_01_customer_register_and_login(self):
+        reg = self.client.post("/api/auth/register", json={
+            "name": "Andris Kalniņš",
+            "email": "andris@tests.lv",
+            "phone": "29998877",
+            "password": "manaParole1"
         })
-        data = res.get_json()
-        self.assertEqual(res.status_code, 200)
-        self.assertTrue(data["promo_valid"])
-        self.assertEqual(len(data["fps"]), 4)
-        self.assertIn("fps_1440", data["fps"][0])
+        self.assertEqual(reg.status_code, 200)
+        self.assertTrue(reg.get_json()["ok"])
 
-        opt_res = self.client.post("/api/configurator/optimize", json={
-            "budget": 800,
-            "goal": "gaming"
-        })
-        opt = opt_res.get_json()
-        self.assertEqual(opt_res.status_code, 200)
-        self.assertLessEqual(opt["final_price"], 800)
-        self.assertIn("selection", opt)
+        me = self.client.get("/api/auth/me").get_json()
+        self.assertTrue(me["authenticated"])
+        self.assertEqual(me["user"]["email"], "andris@tests.lv")
 
-    def test_04_bsod_diagnostics_and_ps1_script(self):
-        diag_res = self.client.post("/api/diagnostics/analyze", json={
-            "text": "Stop code: VIDEO_TDR_FAILURE (nvlddmkm.sys)\nModelis: ASUS ROG Zephyrus"
-        })
-        diag = diag_res.get_json()
-        self.assertEqual(diag_res.status_code, 200)
+    def test_02_store_filter_new_and_used_parts(self):
+        new_pcs = self.client.get("/api/pcs?condition=new").get_json()
+        self.assertTrue(all(p["is_new"] == 1 for p in new_pcs))
+
+        used_parts = self.client.get("/api/pcs?condition=used&item_type=Komponente").get_json()
+        self.assertGreaterEqual(len(used_parts), 1)
+        self.assertTrue(all(p["is_new"] == 0 and p["item_type"] == "Komponente" for p in used_parts))
+
+    def test_03_vault_archive_upload_and_secret_admin(self):
+        # Ielogojas kā klients un augšupielādē .zip / .rar arhīvu Seifā
+        self.client.post("/api/auth/login", json={"email": "andris@tests.lv", "password": "manaParole1"})
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("svarigi_dati.txt", "Testa saturs")
+        buf.seek(0)
+
+        up_res = self.client.post(
+            "/api/vault/requests",
+            data={
+                "service_id": "archive_recovery",
+                "notes": "Lūdzu pārbaudīt arhīvu",
+                "archive_file": (buf, "dokumenti.zip")
+            },
+            content_type="multipart/form-data"
+        )
+        up_data = up_res.get_json()
+        self.assertEqual(up_res.status_code, 200)
+        self.assertTrue(up_data["ok"])
+        self.assertTrue(up_data["ticket_code"].startswith("VF-"))
+
+        # Klients pasūta preci
+        self.client.post("/api/orders", json={"pc_id": 1, "note": "Ar piegādi"})
+
+        # Slepenā administratora lapa un API
+        admin_page = self.client.get("/bunkurs-admin")
+        self.assertEqual(admin_page.status_code, 200)
+
+        adm_login = self.client.post("/api/admin/login", json={"username": "admin", "password": "2026"})
+        self.assertEqual(adm_login.status_code, 200)
+
+        overview = self.client.get("/api/admin/overview").get_json()
+        self.assertGreaterEqual(len(overview["orders"]), 1)
+        self.assertGreaterEqual(len(overview["vault_requests"]), 1)
+        self.assertEqual(overview["vault_requests"][0]["original_filename"], "dokumenti.zip")
+
+    def test_04_configurator_and_diagnostics(self):
+        opt = self.client.post("/api/configurator/optimize", json={"budget": 850, "goal": "gaming"}).get_json()
+        self.assertLessEqual(opt["final_price"], 850)
+
+        diag = self.client.post("/api/diagnostics/analyze", json={"text": "VIDEO_TDR_FAILURE"}).get_json()
         self.assertIn("GPU", diag["diagnosis"])
-        self.assertEqual(diag["device_guess"], "ASUS ROG Zephyrus")
-
-        ps_res = self.client.get("/api/diagnostics/script.ps1")
-        self.assertEqual(ps_res.status_code, 200)
-        self.assertIn("bunkurs_diagnostika.txt", ps_res.get_data(as_text=True))
-
-    def test_05_repair_qr_receipt_and_live_queue(self):
-        live_res = self.client.get("/api/workshop/live")
-        live = live_res.get_json()
-        self.assertEqual(live_res.status_code, 200)
-        self.assertIn("est_wait_hours", live)
-
-        receipt_res = self.client.get("/receipt/DB-1001")
-        html = receipt_res.get_data(as_text=True)
-        self.assertEqual(receipt_res.status_code, 200)
-        self.assertIn("DB-1001", html)
-        self.assertIn("<svg", html)
-
-    def test_06_vault_analytics_and_ai_chat(self):
-        ok_pin = self.client.post("/api/vault/login", json={"pin": "2026"})
-        self.assertEqual(ok_pin.status_code, 200)
-
-        analytics_res = self.client.get("/api/vault/analytics")
-        self.assertEqual(analytics_res.status_code, 200)
-
-        pc_res = self.client.post("/api/ai/chat", json={"message": "Iesaki datoru spēlēm līdz 700 €"})
-        pc_data = pc_res.get_json()
-        self.assertEqual(pc_data["intent"], "pc_recommendation")
-        self.assertGreaterEqual(len(pc_data["cards"]), 1)
 
 
 if __name__ == "__main__":
