@@ -1,0 +1,110 @@
+.pc-card, .stat-box, .trust-item {
+    transform-style: preserve-3d;
+    will-change: transform;
+    position: relative;
+    overflow: hidden;
+}
+
+.pc-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+        420px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(56, 189, 248, 0.14),
+        transparent 65%
+    );
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.pc-card:hover::after {
+    opacity: 1;
+}
+
+.hero-strip {
+    position: relative;
+    overflow: hidden;
+}
+
+#hero-3d-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.45;
+    z-index: 0;
+}
+
+.hero-inner {
+    position: relative;
+    z-index: 1;
+}
+
+.pc3d-viewport {
+    position: relative;
+    width: 100%;
+    height: 310px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #13223f 0%, #060b16 100%);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    cursor: grab;
+}
+
+.pc3d-viewport:active {
+    cursor: grabbing;
+}
+
+.pc3d-hud {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    font-size: 0.75rem;
+    color: #cbd5e1;
+}
+
+.pc3d-pill {
+    background: rgba(7, 13, 25, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+}
+
+.pc3d-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+}
+
+.rgb-swatches {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.rgb-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease;
+}
+
+.rgb-dot:hover, .rgb-dot.active {
+    transform: scale(1.18);
+    border-color: #ffffff;
+}
