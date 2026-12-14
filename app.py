@@ -6,7 +6,7 @@ from functools import wraps
 from flask import Flask, Response, jsonify, render_template, request, session
 from ai_assistant import ask_bunkurs_ai
 from database import get_db, get_stats, init_db
-from services import PC_PARTS, apply_promo, evaluate_custom_build, generate_repairs_csv
+from services import PC_PARTS, apply_promo, evaluate_custom_build, generate_pc_benchmark, generate_repairs_csv
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
@@ -46,6 +46,17 @@ def repair_receipt(code):
     if not row:
         return f"<h2>Remonta akts '{clean_code}' netika atrasts.</h2>", 404
     return render_template("receipt.html", r=dict(row))
+
+
+@app.route("/certificate/<int:pc_id>", methods=["GET"])
+def pc_certificate(pc_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM pcs WHERE id = ?", (pc_id,)).fetchone()
+    conn.close()
+    if not row:
+        return "<h2>Dators netika atrasts.</h2>", 404
+    pc_dict = dict(row)
+    return render_template("certificate.html", pc=pc_dict, bench=generate_pc_benchmark(pc_dict))
 
 
 @app.route("/api/stats", methods=["GET"])

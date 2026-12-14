@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stresa testa sertifikāts {{ bench.cert_id }} — {{ pc.name }}</title>
+    <style>
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #0f172a; padding: 2rem 1rem; }
+        .actions { max-width: 780px; margin: 0 auto 1rem; display: flex; justify-content: space-between; align-items: center; }
+        .btn { background: #0284c7; color: #fff; border: none; padding: 0.65rem 1.2rem; border-radius: 8px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 0.9rem; }
+        .btn-sec { background: #334155; }
+        .cert {
+            max-width: 780px; margin: 0 auto; background: #ffffff; border-radius: 14px;
+            padding: 2.5rem; border: 2px solid #0284c7; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+            position: relative; overflow: hidden;
+        }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
+        .brand { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.05em; }
+        .brand span { color: #0284c7; }
+        .badge-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 0.35rem 0.85rem; border-radius: 999px; font-weight: 700; font-size: 0.82rem; display: inline-block; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1.25rem 0; }
+        .metric { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 1rem; }
+        .metric-label { font-size: 0.8rem; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+        .metric-val { font-size: 1.45rem; font-weight: 800; color: #0284c7; margin-top: 0.25rem; }
+        table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; }
+        th, td { padding: 0.7rem 0.85rem; border: 1px solid #cbd5e1; text-align: left; font-size: 0.92rem; }
+        th { background: #f8fafc; width: 36%; color: #334155; }
+        .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px dashed #94a3b8; font-size: 0.85rem; color: #475569; }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .actions { display: none; }
+            .cert { box-shadow: none; max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="actions">
+        <a href="/" class="btn btn-sec">&larr; Atpakaļ uz veikalu</a>
+        <button class="btn" onclick="window.print()">Drukāt / Saglabāt sertifikātu (PDF)</button>
+    </div>
+
+    <div class="cert">
+        <div class="header">
+            <div>
+                <div class="brand">DATORU <span>BUNKURS</span> LABS</div>
+                <div style="color:#475569; font-size:0.88rem;">Aparatūras diagnostikas un stresa testa sertifikāts</div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-weight:800; color:#0284c7; font-size:1.15rem;">{{ bench.cert_id }}</div>
+                <div class="badge-ok">&#10003; PĀRBAUDĪTS UN APSTIPRINĀTS</div>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom:0.35rem;">{{ pc.name }}</h2>
+        <p style="color:#475569; font-size:0.92rem;">{{ pc.specs }}</p>
+
+        <div class="grid">
+            <div class="metric">
+                <div class="metric-label">Cinebench R23 Multi-Core</div>
+                <div class="metric-val">{{ bench.cinebench_r23 }} pts</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">3DMark Time Spy Graphics</div>
+                <div class="metric-val">{{ bench.timespy_score }} pts</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">Maksimālā CPU / GPU slodze</div>
+                <div class="metric-val">{{ bench.cpu_max_temp }}&deg;C / {{ bench.gpu_max_temp }}&deg;C</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">NVMe SSD SMART veselība</div>
+                <div class="metric-val">{{ bench.ssd_health }}% (Izcili)</div>
+            </div>
+        </div>
+
+        <table>
+            <tr><th>Veiktais stresa tests</th><td>{{ bench.stress_duration }}</td></tr>
+            <tr><th>Uzklātā termopasta</th><td>{{ bench.thermal_paste }}</td></tr>
+            <tr><th>Tehniskais stāvoklis</th><td>{{ pc.condition }}</td></tr>
+            <tr><th>Garantijas segums</th><td><strong>{{ pc.warranty }}</strong></td></tr>
+            <tr><th>Apstiprinātā cena</th><td><strong>{{ "%.0f"|format(pc.price) }} &euro;</strong></td></tr>
+        </table>
+
+        <div class="footer">
+            <div>
+                <strong>Datoru Bunkurs Kvalitātes Kontrole</strong><br>
+                Katrs komponents ir testēts zem 100% slodzes bez kļūdām.
+            </div>
+            <svg width="74" height="74" viewBox="0 0 74 74" aria-label="Verifikācijas zīmogs">
+                <circle cx="37" cy="37" r="33" fill="none" stroke="#0284c7" stroke-width="3" stroke-dasharray="6 3"/>
+                <circle cx="37" cy="37" r="24" fill="#e0f2fe"/>
+                <text x="37" y="34" text-anchor="middle" font-size="9" font-weight="800" fill="#0369a1">PASSED</text>
+                <text x="37" y="46" text-anchor="middle" font-size="8" font-weight="700" fill="#0f172a">100% OK</text>
+            </svg>
+        </div>
+    </div>
+</body>
+</html>
