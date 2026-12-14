@@ -10,11 +10,12 @@
             max-width: 760px; margin: 0 auto; background: #fff; padding: 2.5rem;
             border-radius: 10px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.15); border: 1px solid #cbd5e1;
         }
-        .top-bar { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0284c7; padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 2px solid #0284c7; padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
         .brand { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.04em; color: #0f172a; }
         .brand span { color: #0284c7; }
         .doc-code { font-size: 1.35rem; font-weight: 800; color: #0284c7; text-align: right; }
         .meta { font-size: 0.85rem; color: #475569; }
+        .qr-box { text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.35rem; background: #fff; }
         table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; }
         th, td { padding: 0.7rem 0.85rem; border: 1px solid #cbd5e1; text-align: left; font-size: 0.94rem; }
         th { background: #f8fafc; width: 34%; color: #334155; }
@@ -42,15 +43,17 @@
             <div>
                 <div class="brand">DATORU <span>BUNKURS</span></div>
                 <div class="meta">Datortehnikas tirdzniecība, diagnostika un serviss &bull; Rīga</div>
+                <div class="doc-code" style="text-align:left; margin-top:0.35rem;">AKTS Nr. {{ r.code }}</div>
+                <div class="meta">Reģistrēts: {{ r.created_at }}</div>
             </div>
-            <div>
-                <div class="doc-code">AKTS Nr. {{ r.code }}</div>
-                <div class="meta" style="text-align: right;">Reģistrēts: {{ r.created_at }}</div>
+            <div class="qr-box">
+                {{ qr_svg | safe }}
+                <div style="font-size:0.68rem; color:#475569;">Statuss tiešsaistē</div>
             </div>
         </div>
 
         <h2 style="margin-bottom: 0.4rem;">Ierīces pieņemšanas un darba izpildes kvīts</h2>
-        <p class="meta">Statusu tiešsaistē var pārbaudīt Datoru Bunkurs sistēmā, ievadot kodu <strong>{{ r.code }}</strong>.</p>
+        <p class="meta">Noskenē QR kodu vai ievadi kodu <strong>{{ r.code }}</strong> Datoru Bunkurs sistēmā.</p>
 
         <table>
             <tr><th>Klients</th><td>{{ r.customer_name }}</td></tr>

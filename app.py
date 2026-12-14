@@ -6,7 +6,16 @@ from functools import wraps
 from flask import Flask, Response, jsonify, render_template, request, session
 from ai_assistant import ask_bunkurs_ai
 from database import get_db, get_stats, init_db
-from services import PC_PARTS, apply_promo, evaluate_custom_build, generate_pc_benchmark, generate_repairs_csv
+from qr_svg import generate_qr_svg
+from services import (
+    PC_PARTS,
+    analyze_diagnostic_text,
+    apply_promo,
+    evaluate_custom_build,
+    generate_pc_benchmark,
+    generate_repairs_csv,
+    optimize_pc_build,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
@@ -21,6 +30,30 @@ DEFAULT_SERVICES = [
     {"name": "Datu atgūšana no bojāta SSD vai HDD", "mode": "Klātienē", "price": 50, "minutes": 120},
     {"name": "Operatīvās atmiņas (RAM) vai SSD uzstādīšana", "mode": "Klātienē", "price": 20, "minutes": 30}
 ]
+
+DIAGNOSTIC_PS1 = """# Datoru Bunkurs — Automātiskās aparatūras diagnostikas skripts
+$outFile = "$env:USERPROFILE\\Desktop\\bunkurs_diagnostika.txt"
+$cs = Get-CimInstance Win32_ComputerSystem
+$cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+$gpu = (Get-CimInstance Win32_VideoController | Select-Object -First 1).Name
+$os = (Get-CimInstance Win32_OperatingSystem).Caption
+$ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+$disks = Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) [$($_.MediaType)] - Health: $($_.HealthStatus)" }
+$bsod = Get-WinEvent -FilterHashtable @{LogName='System'; Id=1001} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Split("`n")[0] }
+
+$report = @(
+    "=== DATORU BUNKURS DIAGNOSTIKA ===",
+    "Modelis: $($cs.Manufacturer) $($cs.Model)",
+    "OS: $os",
+    "CPU: $cpu",
+    "GPU: $gpu",
+    "RAM: $ramGB GB",
+    "Diski: $($disks -join '; ')",
+    "Pēdējie BSOD ieraksti: $(if ($bsod) { $bsod -join ' | ' } else { 'Nav kritisku kļūdu' })"
+)
+$report | Out-File -FilePath $outFile -Encoding UTF8
+Write-Host "Atskaite saglabāta uz darbvirsmas: $outFile" -ForegroundColor Cyan
+"""
 
 
 def vault_required(fn):
@@ -45,7 +78,8 @@ def repair_receipt(code):
     conn.close()
     if not row:
         return f"<h2>Remonta akts '{clean_code}' netika atrasts.</h2>", 404
-    return render_template("receipt.html", r=dict(row))
+    qr = generate_qr_svg(request.url, pixel_size=88)
+    return render_template("receipt.html", r=dict(row), qr_svg=qr)
 
 
 @app.route("/certificate/<int:pc_id>", methods=["GET"])
@@ -56,12 +90,29 @@ def pc_certificate(pc_id):
     if not row:
         return "<h2>Dators netika atrasts.</h2>", 404
     pc_dict = dict(row)
-    return render_template("certificate.html", pc=pc_dict, bench=generate_pc_benchmark(pc_dict))
+    qr = generate_qr_svg(request.url, pixel_size=84)
+    return render_template("certificate.html", pc=pc_dict, bench=generate_pc_benchmark(pc_dict), qr_svg=qr)
 
 
 @app.route("/api/stats", methods=["GET"])
 def api_stats():
     return jsonify(get_stats())
+
+
+@app.route("/api/workshop/live", methods=["GET"])
+def api_workshop_live():
+    conn = get_db()
+    waiting = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Gaida'").fetchone()[0]
+    in_progress = conn.execute("SELECT COUNT(*) FROM repairs WHERE status = 'Procesā'").fetchone()[0]
+    conn.close()
+    est_hours = round(0.5 + waiting * 1.2 + in_progress * 0.6, 1)
+    return jsonify({
+        "waiting": waiting,
+        "in_progress": in_progress,
+        "benches_active": 2,
+        "est_wait_hours": est_hours,
+        "status_text": "Brīva vieta diagnostikai šodien" if waiting <= 2 else "Paaugstināta darbnīcas noslodze"
+    })
 
 
 @app.route("/api/ai/chat", methods=["POST"])
@@ -90,6 +141,33 @@ def api_configurator_parts():
 def api_configurator_evaluate():
     data = request.get_json(force=True)
     return jsonify(evaluate_custom_build(data))
+
+
+@app.route("/api/configurator/optimize", methods=["POST"])
+def api_configurator_optimize():
+    data = request.get_json(force=True)
+    budget = float(data.get("budget", 750))
+    goal = data.get("goal", "gaming")
+    promo_code = data.get("promo_code", "")
+    return jsonify(optimize_pc_build(budget, goal, promo_code))
+
+
+@app.route("/api/diagnostics/analyze", methods=["POST"])
+def api_diagnostics_analyze():
+    data = request.get_json(force=True)
+    text = data.get("text", "").strip()
+    if not text:
+        return jsonify({"error": "Iekopē BSOD kļūdas kodu vai systeminfo tekstu"}), 400
+    return jsonify(analyze_diagnostic_text(text))
+
+
+@app.route("/api/diagnostics/script.ps1", methods=["GET"])
+def api_diagnostics_script():
+    return Response(
+        DIAGNOSTIC_PS1.encode("utf-8-sig"),
+        mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=bunkurs_scan.ps1"}
+    )
 
 
 @app.route("/api/pcs", methods=["GET"])
