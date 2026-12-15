@@ -1131,6 +1131,13 @@ def pwa_service_worker():
     return resp
 
 
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return app.send_static_file("favicon.svg")
+
+
 if __name__ == "__main__":
     init_db()
     app.run(debug=True, port=5000)
