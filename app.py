@@ -1162,7 +1162,15 @@ def _bunkurs_db_conn():
     fn = globals().get("get_db")
     if callable(fn):
         return fn()
-    db_file = globals().get("DB_PATH") or globals().get("DATABASE") or "bunkurs.db"
+    db_mod = globals().get("database")
+    if db_mod and hasattr(db_mod, "get_db") and callable(db_mod.get_db):
+        return db_mod.get_db()
+    db_file = (
+        globals().get("DB_PATH")
+        or globals().get("DB_NAME")
+        or globals().get("DATABASE")
+        or ("datoru_bunkurs.db" if os.path.exists("datoru_bunkurs.db") else "bunkurs.db")
+    )
     conn = sqlite3.connect(db_file)
     conn.row_factory = sqlite3.Row
     return conn

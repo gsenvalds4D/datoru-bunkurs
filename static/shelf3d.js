@@ -1,5 +1,5 @@
 // === BUNKURS_3D_PERF_GUARD ===
-const __bunkursCanvases = new Set();
+window.__bunkursCanvases = window.__bunkursCanvases || new Set();
 if (typeof THREE !== "undefined" && THREE.WebGLRenderer && !THREE.WebGLRenderer.__bunkursWrapped) {
   const _OrigRenderer = THREE.WebGLRenderer;
   THREE.WebGLRenderer = function(params) {
