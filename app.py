@@ -607,7 +607,7 @@ def create_order():
             qty = max(1, int(it.get("qty", 1)))
             row = conn.execute("SELECT id, name, price, stock_qty, is_new, item_type FROM pcs WHERE id = ?", (pid,)).fetchone()
             if row:
-                actual_qty = min(qty, max(1, int(row["stock_qty"])))
+                actual_qty = min(qty, int(row["stock_qty"] or 0))
                 subtotal += float(row["price"]) * actual_qty
                 resolved_items.append({
                     "id": row["id"],
@@ -1029,7 +1029,7 @@ def mark_pc_sold(pc_id):
         conn.close()
         return jsonify({"error": "Prece nav atrasta"}), 404
     new_status = "available" if row["status"] == "sold" else "sold"
-    new_qty = max(1, int(row["stock_qty"])) if new_status == "available" else 0
+    new_qty = int(row["stock_qty"] or 0) if new_status == "available" else 0
     conn.execute("UPDATE pcs SET status = ?, stock_qty = ? WHERE id = ?", (new_status, new_qty, pc_id))
     conn.commit()
     conn.close()
@@ -1136,6 +1136,250 @@ def pwa_service_worker():
 @app.route("/favicon.ico")
 def favicon():
     return app.send_static_file("favicon.svg")
+
+
+
+# === BUNKURS_UPGRADE_PACK ===
+import time as _bunkurs_time
+from flask import Response as _BunkursResponse, render_template_string as _bunkurs_tpl
+
+_BUNKURS_LOGIN_FAILS = {}
+
+def _bunkurs_client_ip():
+    fwd = request.headers.get("X-Forwarded-For", "")
+    return (fwd.split(",")[0].strip() if fwd else request.remote_addr) or "unknown"
+
+def _bunkurs_is_admin():
+    fn = globals().get("is_admin")
+    if callable(fn):
+        try:
+            return bool(fn())
+        except Exception:
+            pass
+    return any(bool(session.get(k)) for k in ("admin", "is_admin", "logged_in", "admin_logged_in", "authenticated"))
+
+def _bunkurs_db_conn():
+    fn = globals().get("get_db")
+    if callable(fn):
+        return fn()
+    db_file = globals().get("DB_PATH") or globals().get("DATABASE") or "bunkurs.db"
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+@app.before_request
+def _bunkurs_login_rate_guard():
+    if request.path == "/api/admin/login" and request.method == "POST":
+        ip = _bunkurs_client_ip()
+        now = _bunkurs_time.time()
+        attempts = [t for t in _BUNKURS_LOGIN_FAILS.get(ip, []) if now - t < 300]
+        _BUNKURS_LOGIN_FAILS[ip] = attempts
+        if len(attempts) >= 5:
+            return jsonify({"error": "Pārāk daudz neveiksmīgu mēģinājumu. Uzgaidi 5 minūtes."}), 429
+
+@app.after_request
+def _bunkurs_login_rate_record(response):
+    if request.path == "/api/admin/login" and request.method == "POST":
+        ip = _bunkurs_client_ip()
+        now = _bunkurs_time.time()
+        if response.status_code in (401, 403):
+            lst = [t for t in _BUNKURS_LOGIN_FAILS.get(ip, []) if now - t < 300]
+            lst.append(now)
+            _BUNKURS_LOGIN_FAILS[ip] = lst
+        elif response.status_code == 200:
+            _BUNKURS_LOGIN_FAILS.pop(ip, None)
+    return response
+
+@app.route("/api/admin/export", methods=["GET"])
+def _bunkurs_admin_export():
+    if not _bunkurs_is_admin():
+        return jsonify({"error": "Nav admin piekļuves"}), 401
+    conn = _bunkurs_db_conn()
+    try:
+        tables = [
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        ]
+        dump = {"exported_at": _bunkurs_time.strftime("%Y-%m-%d %H:%M:%S"), "tables": {}}
+        for t in tables:
+            rows = conn.execute(f'SELECT * FROM "{t}"').fetchall()
+            dump["tables"][t] = [dict(r) for r in rows]
+        payload = json.dumps(dump, ensure_ascii=False, indent=2)
+        return _BunkursResponse(
+            payload,
+            mimetype="application/json; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_backup.json"},
+        )
+    finally:
+        conn.close()
+
+@app.route("/api/admin/import", methods=["POST"])
+def _bunkurs_admin_import():
+    if not _bunkurs_is_admin():
+        return jsonify({"error": "Nav admin piekļuves"}), 401
+    data = request.get_json(silent=True) or {}
+    tables_data = data.get("tables")
+    if not isinstance(tables_data, dict):
+        return jsonify({"error": "Nederīgs rezerves kopijas JSON formāts"}), 400
+    conn = _bunkurs_db_conn()
+    restored = {}
+    try:
+        valid_tables = {
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        }
+        for table, rows in tables_data.items():
+            if table not in valid_tables or not isinstance(rows, list):
+                continue
+            cols_info = conn.execute(f'PRAGMA table_info("{table}")').fetchall()
+            valid_cols = [c[1] for c in cols_info]
+            count = 0
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                use_cols = [c for c in valid_cols if c in row]
+                if not use_cols:
+                    continue
+                col_sql = ", ".join(f'"{c}"' for c in use_cols)
+                ph_sql = ", ".join("?" for _ in use_cols)
+                vals = [row[c] for c in use_cols]
+                conn.execute(f'INSERT OR REPLACE INTO "{table}" ({col_sql}) VALUES ({ph_sql})', vals)
+                count += 1
+            restored[table] = count
+        conn.commit()
+        return jsonify({"ok": True, "restored": restored})
+    except Exception as exc:
+        conn.rollback()
+        return jsonify({"error": f"Importa kļūda: {exc}"}), 500
+    finally:
+        conn.close()
+
+def _bunkurs_lookup_tracking(code_raw):
+    code = (code_raw or "").strip()
+    if not code:
+        return None
+    num_match = re.sub(r"^(?:DB|ORD|REP)-?", "", code, flags=re.IGNORECASE)
+    conn = _bunkurs_db_conn()
+    try:
+        existing = {
+            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        for tbl, kind_label in [("orders", "Pasūtījums"), ("repairs", "Remonta pieteikums"), ("tradeins", "Trade-In pieteikums")]:
+            if tbl not in existing:
+                continue
+            cols = [c[1] for c in conn.execute(f'PRAGMA table_info("{tbl}")').fetchall()]
+            code_cols = [c for c in ("track_code", "tracking_code", "order_code", "code") if c in cols]
+            row = None
+            for cc in code_cols:
+                row = conn.execute(f'SELECT * FROM "{tbl}" WHERE LOWER(CAST("{cc}" AS TEXT)) = LOWER(?)', (code,)).fetchone()
+                if row:
+                    break
+            if not row and num_match.isdigit() and "id" in cols:
+                row = conn.execute(f'SELECT * FROM "{tbl}" WHERE id = ?', (int(num_match),)).fetchone()
+            if row:
+                d = dict(row)
+                d["_kind"] = kind_label
+                d["_display_code"] = d.get("track_code") or d.get("tracking_code") or d.get("order_code") or d.get("code") or f"DB-{d.get('id')}"
+                return d
+        return None
+    finally:
+        conn.close()
+
+@app.route("/api/track/<code>", methods=["GET"])
+def _bunkurs_api_track(code):
+    item = _bunkurs_lookup_tracking(code)
+    if not item:
+        return jsonify({"error": "Ieraksts ar šādu kodu netika atrasts"}), 404
+    safe_item = {k: v for k, v in item.items() if k not in ("email", "password", "password_hash")}
+    return jsonify(safe_item)
+
+@app.route("/track", methods=["GET"])
+@app.route("/track/<code>", methods=["GET"])
+def _bunkurs_track_page(code=""):
+    q = (code or request.args.get("code") or "").strip()
+    item = _bunkurs_lookup_tracking(q) if q else None
+    qr_svg = ""
+    if q:
+        try:
+            from qr_svg import generate_qr_svg
+            qr_svg = generate_qr_svg(request.url)
+        except Exception:
+            qr_svg = ""
+
+    status_raw = str((item or {}).get("status") or "").lower()
+    stage = 1
+    if any(w in status_raw for w in ("diag", "apskat", "process", "darb", "in_progress")):
+        stage = 2
+    elif any(w in status_raw for w in ("test", "salik", "komplekt")):
+        stage = 3
+    elif any(w in status_raw for w in ("gatav", "done", "ready", "completed", "piegad", "izsnieg")):
+        stage = 4
+
+    tpl = """<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datoru Bunkurs — Statusa izsekošana</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#090d16;color:#e5e7eb;display:flex;justify-content:center;padding:32px 16px}
+    .box{max-width:640px;width:100%;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+    h1{margin:0 0 8px;font-size:1.5rem;color:#38bdf8}
+    p.sub{margin:0 0 20px;color:#9ca3af;font-size:.95rem}
+    form{display:flex;gap:10px;margin-bottom:24px}
+    input{flex:1;padding:12px 14px;border-radius:10px;border:1px solid #374151;background:#0b1120;color:#fff;font-size:1rem}
+    button{padding:12px 18px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-weight:600;cursor:pointer}
+    button:hover{background:#0369a1}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:20px 0}
+    .step{padding:10px 8px;border-radius:10px;background:#0b1120;border:1px solid #1f2937;text-align:center;font-size:.82rem;color:#6b7280}
+    .step.active{border-color:#38bdf8;color:#e0f2fe;background:rgba(56,189,248,.12);font-weight:600}
+    .card{background:#0b1120;border:1px solid #1f2937;border-radius:12px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .qr svg{width:110px;height:110px;background:#fff;padding:6px;border-radius:8px}
+    .err{padding:12px 14px;border-radius:10px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+    a.back{display:inline-block;margin-top:20px;color:#38bdf8;text-decoration:none;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Datoru Bunkurs — Izsekošana</h1>
+    <p class="sub">Ievadi pasūtījuma vai remonta kodu (piemēram, <strong>DB-1</strong>), lai redzētu aktuālo statusu.</p>
+    <form method="get" action="/track">
+      <input type="text" name="code" value="{{ q }}" placeholder="Ievadi izsekošanas kodu..." required>
+      <button type="submit">Pārbaudīt</button>
+    </form>
+    {% if q and not item %}
+      <div class="err">Ieraksts ar kodu <strong>{{ q }}</strong> netika atrasts. Pārbaudi kodu un mēģini vēlreiz.</div>
+    {% elif item %}
+      <div class="steps">
+        <div class="step {{ 'active' if stage >= 1 else '' }}">1. Pieņemts</div>
+        <div class="step {{ 'active' if stage >= 2 else '' }}">2. Diagnostika</div>
+        <div class="step {{ 'active' if stage >= 3 else '' }}">3. Testēšana</div>
+        <div class="step {{ 'active' if stage >= 4 else '' }}">4. Gatavs</div>
+      </div>
+      <div class="card">
+        <div>
+          <div style="color:#38bdf8;font-weight:700;margin-bottom:4px">{{ item['_kind'] }} · {{ item['_display_code'] }}</div>
+          <div>Statuss: <strong>{{ item.get('status') or 'Pieņemts' }}</strong></div>
+          {% if item.get('device') or item.get('pc_name') %}
+            <div style="color:#9ca3af;margin-top:4px">Ierīce: {{ item.get('device') or item.get('pc_name') }}</div>
+          {% endif %}
+          {% if item.get('issue') or item.get('problem') or item.get('notes') %}
+            <div style="color:#9ca3af;margin-top:4px">Apraksts: {{ item.get('issue') or item.get('problem') or item.get('notes') }}</div>
+          {% endif %}
+        </div>
+        {% if qr_svg %}
+          <div class="qr">{{ qr_svg | safe }}</div>
+        {% endif %}
+      </div>
+    {% endif %}
+    <a class="back" href="/">← Atgriezties uz Datoru Bunkurs sākumlapu</a>
+  </div>
+</body>
+</html>"""
+    return _bunkurs_tpl(tpl, q=q, item=item, stage=stage, qr_svg=qr_svg)
+# === END BUNKURS_UPGRADE_PACK ===
 
 
 if __name__ == "__main__":

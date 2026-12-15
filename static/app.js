@@ -1,8 +1,17 @@
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // Autors: Guntis Šenvalds
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
-let allPCsCache = [];
+window.allPCsCache = window.allPCsCache || [];
 let compareIds = [];
 let latestBuild = null;
 let selectedRes = "1080";
@@ -441,7 +450,7 @@ async function loadPCs() {
     const sort = encodeURIComponent($("#pc-sort").value);
     const res = await fetch(`/api/pcs?q=${q}&item_type=${itemType}&condition=${cond}&category=${cat}&max_price=${maxP}&sort=${sort}`);
     const pcs = await res.json();
-    allPCsCache = pcs;
+    window.allPCsCache = pcs; window.dispatchEvent(new CustomEvent("bunkurs:pcs-updated", { detail: window.allPCsCache }));
 
     const grid = $("#pc-grid");
     if (!pcs.length) {
@@ -495,7 +504,7 @@ async function loadPCs() {
                     : `<span class="sold-label">PĀRDOTS</span>`}
                 <div class="inline-form">
                     <button type="button" class="btn-outline-sm" onclick="openProductDetail(${pc.id})">Detaļas</button>
-                    <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">${isCompared ? "" : "+ Salīdzināt"}</button>
+                    <button type="button" class="btn-outline-sm" onclick="toggleCompare(${pc.id})">${isCompared ? " Salīdzināts" : "+ Salīdzināt"}</button>
                 </div>
             </div>
         </article>`;
@@ -647,6 +656,7 @@ $("#ai-form").addEventListener("submit", async (e) => {
     const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: msg }) });
     const data = await res.json();
     box.insertAdjacentHTML("beforeend", `<div class="ai-msg ai-bot" style="white-space:pre-line;">${data.reply}</div>`);
+    if (typeof data !== "undefined" && data && (data.cards || data.actions)) { renderAiExtras(box, data); }
     box.scrollTop = box.scrollHeight;
 });
 
@@ -785,7 +795,7 @@ $("#track-btn").addEventListener("click", async () => {
 async function loadReviews() {
     const res = await fetch("/api/reviews");
     const reviews = await res.json();
-    $("#reviews-grid").innerHTML = reviews.map((r) => `<article class="card review-card"><div class="pc-top"><strong>${r.author}</strong><span class="stars">${"".repeat(r.rating)}</span></div><div class="badge" style="margin:0.35rem 0;">${r.service_used}</div><p class="small">${r.comment}</p></article>`).join("");
+    $("#reviews-grid").innerHTML = reviews.map((r) => `<article class="card review-card"><div class="pc-top"><strong>${escapeHtml(r.author)}</strong><span class="stars">${("".repeat(Math.max(1, Math.min(5, Number(r.rating) || 5))) + "".repeat(5 - Math.max(1, Math.min(5, Number(r.rating) || 5))))}</span></div><div class="badge" style="margin:0.35rem 0;">${r.service_used}</div><p class="small">${escapeHtml(r.comment)}</p></article>`).join("");
 }
 
 $("#review-form").addEventListener("submit", async (e) => {
@@ -807,3 +817,138 @@ initConfigurator();
 loadServices();
 loadVaultServices();
 loadReviews();
+function renderAiExtras(container, data) {
+  if (!container || !data) return;
+  if (Array.isArray(data.cards) && data.cards.length) {
+    const grid = document.createElement("div");
+    grid.className = "ai-cards-grid";
+    grid.innerHTML = data.cards.map(c => `
+      <div class="ai-pc-card" style="border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:10px;margin-top:8px;">
+        <strong>${escapeHtml(c.name || "")}</strong>
+        <div style="font-size:0.85em;opacity:0.85;">${escapeHtml(c.specs || "")}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+          <span>${escapeHtml(c.price ?? "")} €</span>
+          ${c.id ? `<button type="button" class="btn-sm" onclick="if(typeof openPCModal==='function')openPCModal(${Number(c.id)})">Apskatīt</button>` : ""}
+        </div>
+      </div>
+    `).join("");
+    container.appendChild(grid);
+  }
+  if (Array.isArray(data.actions) && data.actions.length) {
+    const row = document.createElement("div");
+    row.className = "ai-actions-row";
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;";
+    data.actions.forEach(a => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-outline ai-action-btn";
+      btn.textContent = a.label || "Darbība";
+      btn.addEventListener("click", () => {
+        if (a.type === "copy" && a.value) {
+          navigator.clipboard?.writeText(a.value);
+          btn.textContent = " Nokopēts: " + a.value;
+        } else if (a.type === "scroll" && a.value) {
+          document.querySelector(a.value)?.scrollIntoView({ behavior: "smooth" });
+        }
+      });
+      row.appendChild(btn);
+    });
+    container.appendChild(row);
+  }
+}
+
+
+// === BUNKURS_CLIENT_UPGRADE ===
+async function exportBunkursBackup() {
+  try {
+    const res = await fetch("/api/admin/export");
+    if (!res.ok) {
+      alert("Neizdevās eksportēt datubāzi (pārbaudi admin sesiju).");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `datoru_bunkurs_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert("Eksporta kļūda: " + e.message);
+  }
+}
+
+async function importBunkursBackup(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const res = await fetch("/api/admin/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "Importa kļūda.");
+      return;
+    }
+    alert("Dati veiksmīgi atjaunoti! Lapa tiks pārlādēta.");
+    window.location.reload();
+  } catch (e) {
+    alert("Nederīgs JSON fails: " + e.message);
+  }
+}
+
+function injectAdminBackupControls() {
+  if (document.getElementById("bunkurs-backup-bar")) return;
+  const adminHost =
+    document.querySelector("#admin-panel, #admin-section, .admin-panel, .admin-dashboard, [data-admin-panel]") ||
+    Array.from(document.querySelectorAll("section, div")).find(el =>
+      el.id && /admin/i.test(el.id) && el.querySelector("button, form, table")
+    );
+  if (!adminHost) return;
+
+  const bar = document.createElement("div");
+  bar.id = "bunkurs-backup-bar";
+  bar.style.cssText = "display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;margin:12px 0;border-radius:10px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);";
+  bar.innerHTML = `
+    <span style="font-weight:600;font-size:0.9rem;">Datubāzes rezerves kopija:</span>
+    <button type="button" id="btn-export-db" class="btn-outline" style="cursor:pointer;">⬇ Eksportēt DB (.json)</button>
+    <label class="btn-outline" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+      ⬆ Importēt DB (.json)
+      <input type="file" id="inp-import-db" accept=".json,application/json" style="display:none;">
+    </label>
+    <a href="/track" target="_blank" class="btn-outline" style="text-decoration:none;">QR izsekošanas lapa</a>
+  `;
+  adminHost.prepend(bar);
+  document.getElementById("btn-export-db")?.addEventListener("click", exportBunkursBackup);
+  document.getElementById("inp-import-db")?.addEventListener("change", (ev) => {
+    importBunkursBackup(ev.target.files?.[0]);
+    ev.target.value = "";
+  });
+}
+
+function handlePcDeepLink() {
+  const pcId = new URLSearchParams(window.location.search).get("pc");
+  if (!pcId) return;
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    if (typeof openPCModal === "function" && Array.isArray(window.allPCsCache) && window.allPCsCache.length) {
+      clearInterval(timer);
+      openPCModal(Number(pcId));
+    } else if (tries > 25) {
+      clearInterval(timer);
+    }
+  }, 200);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  injectAdminBackupControls();
+  handlePcDeepLink();
+  const obs = new MutationObserver(() => injectAdminBackupControls());
+  obs.observe(document.body, { childList: true, subtree: true });
+});

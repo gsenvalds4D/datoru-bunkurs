@@ -7,3 +7,7 @@ uploads/*
 static/product_images/*
 !static/product_images/.gitkeep
 .env
+.backup_*
+__pycache__/
+*.pyc
+.env

@@ -22,6 +22,13 @@ for _i in range(255, 512):
     _GF_EXP[_i] = _GF_EXP[_i - 255]
 
 
+def safe_utf8_truncate(text: str, max_bytes: int) -> str:
+    raw_bytes = text.encode("utf-8")
+    if len(raw_bytes) <= max_bytes:
+        return text
+    return raw_bytes[:max_bytes].decode("utf-8", errors="ignore")
+
+
 def _gf_mul(a: int, b: int) -> int:
     if a == 0 or b == 0:
         return 0
@@ -54,7 +61,7 @@ def _encode_data(raw: bytes) -> tuple:
             ver = v
             break
     size, data_cap, ec_len, align = _VERSIONS[ver]
-    payload = raw[: data_cap - 2]
+    payload = safe_utf8_truncate(raw, data_cap - 2)
 
     bits = [0, 1, 0, 0]
     for b in range(7, -1, -1):

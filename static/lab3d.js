@@ -1,3 +1,40 @@
+// === BUNKURS_3D_PERF_GUARD ===
+const __bunkursCanvases = new Set();
+if (typeof THREE !== "undefined" && THREE.WebGLRenderer && !THREE.WebGLRenderer.__bunkursWrapped) {
+  const _OrigRenderer = THREE.WebGLRenderer;
+  THREE.WebGLRenderer = function(params) {
+    const r = new _OrigRenderer(params);
+    const maxPR = Math.min(window.devicePixelRatio || 1, 2);
+    r.setPixelRatio(maxPR);
+    const _origSetPR = r.setPixelRatio.bind(r);
+    r.setPixelRatio = (pr) => _origSetPR(Math.min(pr || 1, 2));
+    if (r.domElement) __bunkursCanvases.add(r.domElement);
+    return r;
+  };
+  THREE.WebGLRenderer.prototype = _OrigRenderer.prototype;
+  THREE.WebGLRenderer.__bunkursWrapped = true;
+}
+
+function __bunkurs3dRaf(cb) {
+  if (document.hidden) {
+    return setTimeout(() => __bunkurs3dRaf(cb), 300);
+  }
+  let anyVisible = __bunkursCanvases.size === 0;
+  for (const c of __bunkursCanvases) {
+    if (!document.body.contains(c)) continue;
+    const rect = c.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0 && rect.bottom >= -120 && rect.top <= window.innerHeight + 120) {
+      anyVisible = true;
+      break;
+    }
+  }
+  if (!anyVisible) {
+    return setTimeout(() => __bunkurs3dRaf(cb), 250);
+  }
+  return window.requestAnimationFrame(cb);
+}
+// === END BUNKURS_3D_PERF_GUARD ===
+
 (function () {
     const SYMPTOMS = [
         {
@@ -202,7 +239,7 @@
 
         let t = 0;
         function animate() {
-            requestAnimationFrame(animate);
+            __bunkurs3dRaf(animate);
             t += 0.08;
             if (!dragging && !activeNodeKey) targetRotY += 0.005;
             boardGroup.rotation.y += (targetRotY - boardGroup.rotation.y) * 0.08;
@@ -317,7 +354,7 @@
         ro.observe(vp);
 
         function animate() {
-            requestAnimationFrame(animate);
+            __bunkurs3dRaf(animate);
             const speed = locked ? 0.035 : 0.012;
             core.rotation.y += speed;
             core.rotation.x += speed * 0.5;
