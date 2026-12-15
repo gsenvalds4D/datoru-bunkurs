@@ -952,3 +952,4 @@ document.addEventListener("DOMContentLoaded", () => {
   const obs = new MutationObserver(() => injectAdminBackupControls());
   obs.observe(document.body, { childList: true, subtree: true });
 });
+

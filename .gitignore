@@ -11,3 +11,6 @@ static/product_images/*
 __pycache__/
 *.pyc
 .env
+
+publicet.bat
+publicet.ps1

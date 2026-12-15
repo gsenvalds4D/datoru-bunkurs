@@ -180,3 +180,4 @@ def generate_qr_svg(text: str, pixel_size: int = 96) -> str:
         f'<rect width="{total}" height="{total}" fill="#ffffff"/>'
         f'<g fill="#0f172a">{body}</g></svg>'
     )
+

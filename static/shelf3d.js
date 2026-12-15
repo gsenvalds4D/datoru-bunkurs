@@ -156,3 +156,4 @@ function syncShelfWithPCs() {
 }
 window.addEventListener("bunkurs:pcs-updated", syncShelfWithPCs);
 document.addEventListener("DOMContentLoaded", syncShelfWithPCs);
+
