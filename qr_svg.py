@@ -23,7 +23,7 @@ for _i in range(255, 512):
 
 
 def safe_utf8_truncate(text: str, max_bytes: int) -> str:
-    raw_bytes = text.encode("utf-8")
+    raw_bytes = (text.encode("utf-8") if isinstance(text, str) else text)
     if len(raw_bytes) <= max_bytes:
         return text
     return raw_bytes[:max_bytes].decode("utf-8", errors="ignore")
@@ -164,8 +164,8 @@ def _build_matrix(size: int, align, bits: list) -> list:
     return grid
 
 
-def _orig_generate_qr_svg(text: str, pixel_size: int = 96) -> str:
-    _, size, align, bits = _encode_data(text.encode("utf-8"))
+def generate_qr_svg(text: str, pixel_size: int = 96) -> str:
+    _, size, align, bits = _encode_data((text.encode("utf-8") if isinstance(text, str) else text))
     grid = _build_matrix(size, align, bits)
     total = size + 4
     rects = []
@@ -182,19 +182,16 @@ def _orig_generate_qr_svg(text: str, pixel_size: int = 96) -> str:
     )
 
 
+_raw_generate_qr_svg = generate_qr_svg
 
-def _bunkurs_safe_qr_svg(text: str, pixel_size: int = 96) -> str:
-    try:
-        return _orig_generate_qr_svg(text, pixel_size=pixel_size)
-    except Exception:
+def generate_qr_svg(text: str, pixel_size: int = 132) -> str:
+    raw = str(text or "https://datoru-bunkurs.onrender.com").strip()
+    for max_bytes in (len(raw.encode("utf-8")), 42, 32, 24, 17):
+        candidate = raw.encode("utf-8")[:max_bytes].decode("utf-8", errors="ignore")
         try:
-            import qrcode
-            import qrcode.image.svg
-            img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage)
-            return img.to_string().decode("utf-8")
+            svg = _raw_generate_qr_svg(candidate, pixel_size=pixel_size)
+            if svg and "<rect" in svg:
+                return svg
         except Exception:
-            # Saīsina tekstu līdz drošam garumam, lai QR vienmēr uzzīmētos
-            short = text.encode("utf-8")[:32].decode("utf-8", errors="ignore")
-            return _orig_generate_qr_svg(short, pixel_size=pixel_size)
-
-generate_qr_svg = _bunkurs_safe_qr_svg
+            continue
+    return _raw_generate_qr_svg("https://datoru-bunkurs.onrender.com", pixel_size=pixel_size)
