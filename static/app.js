@@ -63,7 +63,7 @@ function switchTab(target) {
     if (panel) {
         panel.classList.remove("hidden");
         const nav = document.querySelector(".navbar");
-        const offset = nav ? nav.offsetHeight + 12 : 76;
+        const offset = nav ? nav.offsetHeight + 12 : 72;
         const y = panel.getBoundingClientRect().top + window.scrollY - offset;
         window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }
@@ -971,3 +971,26 @@ document.addEventListener("DOMContentLoaded", () => {
   obs.observe(document.body, { childList: true, subtree: true });
 });
 
+
+// === BUNKURS_LAYOUT_ORGANIZER ===
+function organizeMisplaced3dBlocks() {
+    const tabVault = document.getElementById("tab-vault");
+    const tabRepair = document.getElementById("tab-repair");
+    document.querySelectorAll("section, div").forEach((el) => {
+        if (el.classList.contains("tab-section") || el.closest(".tab-section")) return;
+        const heading = el.querySelector("h2, h3");
+        if (!heading) return;
+        const txt = heading.textContent || "";
+        if (txt.includes("3D Kriptogrāfiskais Datu Seifs") && tabVault && !tabVault.contains(el)) {
+            el.classList.add("bunkurs-3d-card");
+            tabVault.prepend(el);
+        } else if (txt.includes("Interaktīvais 3D diagnostikas stends") && tabRepair && !tabRepair.contains(el)) {
+            el.classList.add("bunkurs-3d-card");
+            tabRepair.prepend(el);
+        }
+    });
+}
+document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(organizeMisplaced3dBlocks, 120);
+    setTimeout(organizeMisplaced3dBlocks, 600);
+});

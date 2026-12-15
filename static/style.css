@@ -838,3 +838,97 @@ body.light-theme [id*="3d"] {
     color: #0f172a;
 }
 /* === END BUNKURS_UI_POLISH_V2 === */
+
+/* === BUNKURS_CLEAN_UI_V3 === */
+.navbar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 0.4rem !important;
+    padding: 0.55rem 1rem !important;
+}
+.brand h1 {
+    font-size: 1.05rem !important;
+    line-height: 1.1 !important;
+}
+.nav-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 0.25rem !important;
+}
+.nav-btn {
+    white-space: nowrap !important;
+    padding: 0.42rem 0.65rem !important;
+    font-size: 0.81rem !important;
+}
+#nav-qr-btn, #nav-install-btn {
+    white-space: nowrap !important;
+    padding: 0.38rem 0.6rem !important;
+    font-size: 0.78rem !important;
+}
+@media (max-width: 1260px) {
+    .navbar { flex-wrap: wrap !important; }
+    .nav-tabs { flex-wrap: wrap !important; }
+}
+
+/* Neaizsedzam apakšējo kreiso stūri ar 3D Studio joslu */
+#effects3d-hud, .effects3d-hud, [id*="studio-hud"] {
+    bottom: 12px !important;
+    left: 12px !important;
+    transform: scale(0.86);
+    transform-origin: bottom left;
+    opacity: 0.88;
+}
+
+/* Gaišais režīms (Light Mode) — skaidrs tumšs teksts visos blokos */
+body.light-theme #db-qr-hub,
+body.light-theme #db-pro-toolbar,
+body.light-theme .bunkurs-3d-card {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
+}
+body.light-theme #db-qr-hub > div:last-child > div {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+body.light-theme #db-qr-hub h2,
+body.light-theme #db-pro-toolbar strong,
+body.light-theme .bunkurs-3d-card h2,
+body.light-theme .bunkurs-3d-card h3 {
+    color: #0f172a !important;
+}
+body.light-theme #db-qr-hub p,
+body.light-theme #db-pro-toolbar div,
+body.light-theme .bunkurs-3d-card p,
+body.light-theme .bunkurs-3d-card span {
+    color: #334155 !important;
+}
+body.light-theme #db-qr-hub input,
+body.light-theme #db-qr-hub select {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+body.light-theme #db-qr-hub #qr-copy-link,
+body.light-theme #db-qr-hub #qr-dl-ticket,
+body.light-theme #db-qr-hub #qr-dl-custom {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+body.light-theme #db-qr-hub #qr-refresh-cfg,
+body.light-theme #db-qr-hub #qr-cam-toggle {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+}
+body.light-theme #db-qr-hub #qr-open-ticket {
+    background: #dcfce7 !important;
+    color: #15803d !important;
+}
+body.light-theme #db-pro-toolbar #db-demo-fill-btn {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+}
+/* === END BUNKURS_CLEAN_UI_V3 === */
