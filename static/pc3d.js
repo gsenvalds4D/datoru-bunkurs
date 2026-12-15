@@ -113,12 +113,12 @@
         const box = document.getElementById("pc3d-canvas-box");
 
         scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(40, Math.max(1, box.clientWidth) / 310, 0.1, 100);
-        camera.position.set(0, 0.35, 6.4);
+        camera = new THREE.PerspectiveCamera(40, Math.max(1, box.clientWidth) / 360, 0.1, 100);
+        camera.position.set(0, 0.05, 7.8); camera.lookAt(0, -0.05, 0);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.setSize(Math.max(280, box.clientWidth), 310);
+        renderer.setSize(Math.max(280, box.clientWidth), 360);
         box.appendChild(renderer.domElement);
 
         scene.add(new THREE.AmbientLight(0xffffff, 0.9));
@@ -267,7 +267,7 @@
             if (box.clientWidth > 0) {
                 camera.aspect = box.clientWidth / 310;
                 camera.updateProjectionMatrix();
-                renderer.setSize(box.clientWidth, 310);
+                renderer.setSize(box.clientWidth, 360);
             }
         });
         ro.observe(box);

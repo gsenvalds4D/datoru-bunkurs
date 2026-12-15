@@ -46,12 +46,29 @@ $("#mobile-menu-toggle").addEventListener("click", () => {
     $("#main-nav").classList.toggle("open");
 });
 
+function getDefaultPcImage(pc) {
+    if (pc.image_filename) return `/static/product_images/${pc.image_filename}`;
+    const txt = `${pc.name || ""} ${pc.title || ""} ${pc.category || ""} ${pc.specs || ""}`.toLowerCase();
+    if (txt.includes("thinkpad") || txt.includes("laptop") || txt.includes("portat")) return "/static/product_images/laptop_pro.svg";
+    if (txt.includes("rtx 40") || txt.includes("rtx 30") || txt.includes("rx 7") || txt.includes("videokarte") || (pc.item_type === "Komponente" && txt.includes("gb oc"))) return "/static/product_images/gpu_card.svg";
+    if (pc.item_type === "Komponente" || txt.includes("nvme") || txt.includes("ssd") || txt.includes("kingston") || txt.includes("ryzen 5 5600x +")) return "/static/product_images/ssd_ram.svg";
+    if (txt.includes("silent") || txt.includes("workstation") || txt.includes("office") || txt.includes("darbam")) return "/static/product_images/workstation_pc.svg";
+    return "/static/product_images/gaming_pc.svg";
+}
+
 function switchTab(target) {
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
     $$(".tab-section").forEach((sec) => sec.classList.add("hidden"));
     const panel = $(`#tab-${target}`);
-    if (panel) panel.classList.remove("hidden");
-    $("#main-nav").classList.remove("open");
+    if (panel) {
+        panel.classList.remove("hidden");
+        const nav = document.querySelector(".navbar");
+        const offset = nav ? nav.offsetHeight + 12 : 76;
+        const y = panel.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    }
+    const mainNav = $("#main-nav");
+    if (mainNav) mainNav.classList.remove("open");
     if (target === "account") refreshCustomerProfile();
     if (target === "vault") loadVaultServices();
 }
@@ -466,9 +483,10 @@ async function loadPCs() {
             : `<span class="badge" style="background:rgba(245,158,11,0.18); color:#f59e0b;">LIETOTS &bull; ${pc.grade || "A+"}</span>`;
 
         const galCount = (pc.gallery || []).length;
-        const mediaHtml = pc.image_filename
-            ? `<div style="position:relative; margin-bottom:0.75rem; cursor:pointer; overflow:hidden; border-radius:10px; border:1px solid var(--border);" onclick="openProductDetail(${pc.id})">
-                   <img src="/static/product_images/${pc.image_filename}" alt="${pc.name}" style="width:100%; height:175px; object-fit:cover; display:block;">
+        const imgSrc = getDefaultPcImage(pc);
+        const mediaHtml = imgSrc
+            ? `<div style="position:relative; margin-bottom:0.75rem; cursor:pointer; overflow:hidden; border-radius:10px; border:1px solid var(--border); background:#0b1324;" onclick="openProductDetail(${pc.id})">
+                   <img src="${imgSrc}" alt="${pc.name || pc.title || 'Dators'}" style="width:100%; height:168px; object-fit:cover; display:block;">
                    ${galCount > 1 ? `<span class="badge" style="position:absolute; right:8px; bottom:8px; background:rgba(7,13,25,0.82); color:#fff;">1/${galCount} foto</span>` : ""}
                </div>`
             : `<div onclick="openProductDetail(${pc.id})" style="cursor:pointer; margin-bottom:0.75rem; height:96px; border-radius:10px; border:1px dashed var(--border); background:rgba(56,189,248,0.05); display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--muted);">

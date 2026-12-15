@@ -55,10 +55,28 @@
     async function renderQrInto(containerId, text, size) {
         const box = document.getElementById(containerId);
         if (!box) return;
-        const resp = await fetch("/api/qr?size=" + (size || 156) + "&text=" + encodeURIComponent(text));
-        if (resp.ok) {
-            box.innerHTML = await resp.text();
+        const px = size || 132;
+        box.style.width = (px + 16) + "px";
+        box.style.height = (px + 16) + "px";
+        try {
+            const resp = await fetch("/api/qr?size=" + px + "&text=" + encodeURIComponent(text));
+            if (resp.ok) {
+                const svgText = await resp.text();
+                if (svgText && svgText.includes("<svg")) {
+                    box.innerHTML = svgText;
+                    const svgEl = box.querySelector("svg");
+                    if (svgEl) {
+                        svgEl.style.width = px + "px";
+                        svgEl.style.height = px + "px";
+                        svgEl.style.display = "block";
+                    }
+                    return;
+                }
+            }
+        } catch (err) {
+            console.warn("QR ielādes kļūda:", err);
         }
+        box.innerHTML = '<span style="color:#0f172a;font-size:11px;font-weight:600;text-align:center;">QR nav pieejams</span>';
     }
 
     const header = document.querySelector("header, nav");

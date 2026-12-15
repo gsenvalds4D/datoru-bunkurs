@@ -767,3 +767,74 @@ button:hover, .btn-link:hover { opacity: 0.92; }
     .footer-grid { grid-template-columns: 1fr; }
     .cmd-trigger span { display: none; }
 }
+
+/* === BUNKURS_UI_POLISH_V2 === */
+.navbar {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+}
+.nav-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+}
+.nav-btn {
+    white-space: nowrap;
+    padding: 0.48rem 0.78rem;
+    font-size: 0.86rem;
+}
+@media (max-width: 1180px) {
+    .navbar { flex-wrap: wrap; }
+    .nav-tabs { flex-wrap: wrap; }
+}
+
+/* Gaišā režīma (Light Mode) kontrasta labojumi dinamiskajiem blokiem */
+body.light-theme #db-qr-hub,
+body.light-theme #db-pro-toolbar {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
+}
+body.light-theme #db-qr-hub > div:last-child > div {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+body.light-theme #db-qr-hub h2,
+body.light-theme #db-pro-toolbar strong {
+    color: #0f172a !important;
+}
+body.light-theme #db-qr-hub p,
+body.light-theme #db-pro-toolbar div {
+    color: #334155 !important;
+}
+body.light-theme #db-qr-hub input,
+body.light-theme #db-qr-hub select {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+body.light-theme #db-qr-hub #qr-copy-link,
+body.light-theme #db-qr-hub #qr-dl-ticket,
+body.light-theme #db-qr-hub #qr-dl-custom {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+body.light-theme #db-qr-hub #qr-refresh-cfg,
+body.light-theme #db-qr-hub #qr-cam-toggle {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+}
+body.light-theme #db-qr-hub #qr-open-ticket {
+    background: #dcfce7 !important;
+    color: #15803d !important;
+}
+body.light-theme #db-pro-toolbar #db-demo-fill-btn {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+}
+body.light-theme [class*="3d"],
+body.light-theme [id*="3d"] {
+    color: #0f172a;
+}
+/* === END BUNKURS_UI_POLISH_V2 === */
