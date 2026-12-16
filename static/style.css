@@ -206,7 +206,7 @@ body.light-theme .navbar {
 }
 
 .hero-inner {
-    max-width: 1240px;
+    max-width: 1600px;
     margin: 0 auto;
     display: flex;
     align-items: center;
@@ -262,7 +262,7 @@ body.light-theme .navbar {
 
 /* -------------------- KONTEINERI UN KARTĪTES -------------------- */
 .container {
-    max-width: 1240px;
+    max-width: 1600px;
     width: 100%;
     margin: 0 auto;
     padding: 1.5rem;
@@ -718,7 +718,7 @@ button:hover, .btn-link:hover { opacity: 0.92; }
 }
 
 .footer-grid {
-    max-width: 1240px;
+    max-width: 1600px;
     margin: 0 auto;
     display: grid;
     grid-template-columns: 1.4fr 1fr 1fr 1.2fr;
@@ -732,7 +732,7 @@ button:hover, .btn-link:hover { opacity: 0.92; }
 .footer-col a:hover { color: var(--accent-light); }
 
 .footer-bottom {
-    max-width: 1240px;
+    max-width: 1600px;
     margin: 1.5rem auto 0;
     padding-top: 1rem;
     border-top: 1px solid var(--border);
@@ -769,24 +769,7 @@ button:hover, .btn-link:hover { opacity: 0.92; }
 }
 
 /* === BUNKURS_UI_POLISH_V2 === */
-.navbar {
-    flex-wrap: nowrap;
-    gap: 0.5rem;
-}
-.nav-tabs {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0.35rem;
-}
-.nav-btn {
-    white-space: nowrap;
-    padding: 0.48rem 0.78rem;
-    font-size: 0.86rem;
-}
-@media (max-width: 1180px) {
-    .navbar { flex-wrap: wrap; }
-    .nav-tabs { flex-wrap: wrap; }
-}
+
 
 /* Gaišā režīma (Light Mode) kontrasta labojumi dinamiskajiem blokiem */
 body.light-theme #db-qr-hub,
@@ -840,37 +823,7 @@ body.light-theme [id*="3d"] {
 /* === END BUNKURS_UI_POLISH_V2 === */
 
 /* === BUNKURS_CLEAN_UI_V3 === */
-.navbar {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    flex-wrap: nowrap !important;
-    gap: 0.4rem !important;
-    padding: 0.55rem 1rem !important;
-}
-.brand h1 {
-    font-size: 1.05rem !important;
-    line-height: 1.1 !important;
-}
-.nav-tabs {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    gap: 0.25rem !important;
-}
-.nav-btn {
-    white-space: nowrap !important;
-    padding: 0.42rem 0.65rem !important;
-    font-size: 0.81rem !important;
-}
-#nav-qr-btn, #nav-install-btn {
-    white-space: nowrap !important;
-    padding: 0.38rem 0.6rem !important;
-    font-size: 0.78rem !important;
-}
-@media (max-width: 1260px) {
-    .navbar { flex-wrap: wrap !important; }
-    .nav-tabs { flex-wrap: wrap !important; }
-}
+
 
 /* Neaizsedzam apakšējo kreiso stūri ar 3D Studio joslu */
 #effects3d-hud, .effects3d-hud, [id*="studio-hud"] {
@@ -932,3 +885,166 @@ body.light-theme #db-pro-toolbar #db-demo-fill-btn {
     color: #92400e !important;
 }
 /* === END BUNKURS_CLEAN_UI_V3 === */
+
+/* === BUNKURS_GRID_NAV_V5 === */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+.navbar {
+    width: 100%;
+    max-width: 100%;
+}
+
+.brand {
+    min-width: 0;
+}
+
+.brand h1 {
+    font-size: 1.08rem;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.brand-sub {
+    white-space: nowrap;
+}
+
+.nav-btn {
+    white-space: nowrap;
+    padding: 0.44rem 0.72rem;
+    font-size: 0.84rem;
+}
+
+.header-tools > * {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#nav-qr-btn,
+#nav-install-btn {
+    margin-left: 0 !important;
+    padding: 0.38rem 0.65rem !important;
+    font-size: 0.8rem !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+@media (min-width: 961px) {
+    .navbar {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas:
+            "brand tools"
+            "nav nav";
+        align-items: center;
+        gap: 0.55rem 1rem;
+        padding: 0.6rem 1.25rem;
+    }
+
+    .brand {
+        grid-area: brand;
+    }
+
+    .mobile-menu-btn {
+        display: none;
+    }
+
+    .header-tools {
+        grid-area: tools;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.4rem;
+        min-width: 0;
+    }
+
+    .nav-tabs {
+        grid-area: nav;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.35rem;
+        width: 100%;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--border);
+    }
+}
+
+@media (min-width: 1640px) {
+    .navbar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "brand nav tools";
+        padding: 0.65rem 1.5rem;
+    }
+
+    .nav-tabs {
+        justify-content: center;
+        flex-wrap: nowrap;
+        width: auto;
+        padding-top: 0;
+        border-top: none;
+    }
+
+    .header-tools {
+        flex-wrap: nowrap;
+    }
+}
+
+@media (max-width: 960px) {
+    .navbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.6rem 0.9rem;
+    }
+
+    .brand {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .mobile-menu-btn {
+        display: inline-flex;
+        flex-shrink: 0;
+    }
+
+    .header-tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+        width: 100%;
+    }
+
+    .nav-tabs {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.25rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--border);
+    }
+
+    .nav-tabs.open {
+        display: flex;
+    }
+}
+
+@media (max-width: 560px) {
+    .brand h1,
+    .brand-sub {
+        white-space: normal;
+    }
+}
+/* === END BUNKURS_GRID_NAV_V5 === */
