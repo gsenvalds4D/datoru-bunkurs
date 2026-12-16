@@ -1,5 +1,5 @@
 // Autors: Guntis Šenvalds
-const CACHE_NAME = "datoru-bunkurs-v1";
+const CACHE_NAME = "datoru-bunkurs-v2";
 
 self.addEventListener("install", (event) => {
     self.skipWaiting();

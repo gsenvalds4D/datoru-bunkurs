@@ -15,7 +15,7 @@
         instBtn.id = "nav-install-btn";
         instBtn.type = "button";
         instBtn.textContent = "Instalēt App";
-        instBtn.style.cssText = "margin-left:0.45rem;padding:0.45rem 0.8rem;border-radius:10px;border:1px solid #34d399;background:rgba(16,185,129,0.15);color:#6ee7b7;font-weight:700;cursor:pointer;font-size:0.82rem;";
+        instBtn.style.cssText = "margin-left:0;white-space:nowrap;flex-shrink:0;padding:0.45rem 0.8rem;border-radius:10px;border:1px solid #34d399;background:rgba(16,185,129,0.15);color:#6ee7b7;font-weight:700;cursor:pointer;font-size:0.82rem;";
         instBtn.addEventListener("click", async () => {
             if (deferredPrompt) {
                 deferredPrompt.prompt();
@@ -25,7 +25,7 @@
                 alert("Lai uzinstalētu Datoru Bunkurs kā lietotni:\n\n Android (Chrome): nospied izvēlni () -> 'Instalēt lietotni'\n iPhone (Safari): nospied Share pogu apakšā -> 'Add to Home Screen'\n Datorā (Chrome/Edge): nospied instalēšanas ikonu adreses joslas labajā pusē.");
             }
         });
-        header.appendChild(instBtn);
+        (document.querySelector(".header-tools") || header).appendChild(instBtn);
     }
 
     // B. Prezentacijas un tames riku josla
