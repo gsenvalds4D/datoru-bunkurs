@@ -6,6 +6,7 @@ uploads/*
 !uploads/.gitkeep
 static/product_images/*
 !static/product_images/.gitkeep
+!static/product_images/*.svg
 .env
 .backup_*
 __pycache__/
