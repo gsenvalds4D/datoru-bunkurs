@@ -1390,6 +1390,27 @@ def _bunkurs_track_page(code=""):
 # === END BUNKURS_UPGRADE_PACK ===
 
 
+# === DATORU BUNKURS KONTAKTI ROUTE ===
+@app.route("/kontakti")
+def kontakti_page():
+    import os
+    file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Sarmite.kontakti.html")
+    if not os.path.exists(file_path):
+        return "Kontaktu lapa nav atrasta.", 404
+    with open(file_path, "r", encoding="utf-8") as cf:
+        html = cf.read()
+    back_btn = (
+        '<div style="text-align:center;margin:8px 0 28px;">'
+        '<a href="/" style="display:inline-block;padding:10px 20px;border-radius:10px;'
+        'background:#0284c7;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;">'
+        '← Atgriezties uz Datoru Bunkurs sākumlapu</a></div>'
+    )
+    if "<footer>" in html and 'href="/"' not in html:
+        html = html.replace("<footer>", back_btn + "\n<footer>", 1)
+    return html
+# === END DATORU BUNKURS KONTAKTI ROUTE ===
+
+
 if __name__ == "__main__":
     init_db()
     app.run(debug=True, port=5000)
