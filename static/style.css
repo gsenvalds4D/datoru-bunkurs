@@ -1121,3 +1121,20 @@ body.light-theme .cfg-upgrade-box {
     border-color: #7dd3fc;
 }
 /* === END BUNKURS_CONFIGURATOR_V6 === */
+
+/* === BUNKURS_CONFIGURATOR_V7 === */
+.cfg-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+.cfg-old-price {
+    font-size: 0.95rem;
+    text-decoration: line-through;
+}
+.opt-error {
+    color: #ef4444 !important;
+    font-weight: 600;
+}
+/* === END BUNKURS_CONFIGURATOR_V7 === */

@@ -132,12 +132,26 @@ def apply_promo(amount: float, code: str):
 PSU_SAFE_RATIO = 0.80
 
 
+def _estimate_build_watts(cpu: dict, gpu: dict, ram: dict, storage: dict) -> int:
+    # 1.25 reālās slodzes/pīķu rezerve CPU+GPU + ~60W mātesplatei, dzesēšanai un ventilatoriem
+    return round((cpu["watts"] + gpu["watts"]) * 1.25) + ram["watts"] + storage["watts"] + 60
+
+
 def _recommend_psu_watts(total_watts: int) -> int:
     needed = total_watts / PSU_SAFE_RATIO
     for w in (550, 600, 650, 750, 850, 1000):
         if w >= needed:
             return w
     return 1000
+
+
+def _find_recommended_psu_option(total_watts: int):
+    needed = total_watts / PSU_SAFE_RATIO
+    options = sorted(PC_PARTS["psu_case"], key=lambda p: (p["psu_watts"], p["price"]))
+    for opt in options:
+        if opt["psu_watts"] >= needed:
+            return opt
+    return options[-1] if options else None
 
 
 def _find_upgrade_hint(cpu: dict, gpu: dict, ram: dict, storage: dict, psu_case: dict, avg_score: int):
@@ -157,16 +171,23 @@ def _find_upgrade_hint(cpu: dict, gpu: dict, ram: dict, storage: dict, psu_case:
             gain = n_score - avg_score
             if gain < 2:
                 continue
-            n_watts = n_cpu["watts"] + n_gpu["watts"] + n_ram["watts"] + storage["watts"] + 45
+            n_watts = _estimate_build_watts(n_cpu, n_gpu, n_ram, storage)
             needs_psu = n_watts > psu_case["psu_watts"] * PSU_SAFE_RATIO
-            candidates.append((gain / extra, -extra, {
+            rec_psu = _find_recommended_psu_option(n_watts) if needs_psu else None
+            psu_extra = max(0, rec_psu["price"] - psu_case["price"]) if rec_psu else 0
+            total_extra = extra + psu_extra
+            candidates.append((gain / total_extra, -total_extra, {
                 "slot": key,
                 "slot_label": labels[key],
                 "part_id": part["id"],
                 "part_name": part["name"],
                 "extra_price": extra,
+                "psu_extra_price": psu_extra,
+                "total_extra_price": total_extra,
                 "score_gain": gain,
-                "needs_psu": needs_psu
+                "needs_psu": needs_psu,
+                "recommended_psu_id": rec_psu["id"] if rec_psu else None,
+                "recommended_psu_watts": rec_psu["psu_watts"] if rec_psu else None
             }))
     if not candidates:
         return None
@@ -219,9 +240,10 @@ def evaluate_custom_build(selection: dict):
     storage = next((x for x in PC_PARTS["storage"] if x["id"] == selection.get("storage")), PC_PARTS["storage"][0])
     psu_case = next((x for x in PC_PARTS["psu_case"] if x["id"] == selection.get("psu_case")), PC_PARTS["psu_case"][0])
 
-    total_watts = cpu["watts"] + gpu["watts"] + ram["watts"] + storage["watts"] + 45
+    total_watts = _estimate_build_watts(cpu, gpu, ram, storage)
     psu_limit = psu_case["psu_watts"]
     recommended_psu = _recommend_psu_watts(total_watts)
+    rec_psu_opt = _find_recommended_psu_option(total_watts)
     subtotal = cpu["price"] + gpu["price"] + ram["price"] + storage["price"] + psu_case["price"] + ASSEMBLY_FEE
     promo_raw = str(selection.get("promo_code") or "").strip()
     promo = apply_promo(subtotal, promo_raw)
@@ -237,7 +259,7 @@ def evaluate_custom_build(selection: dict):
     perf = _calculate_fps_and_balance(cpu, gpu, ram)
     warnings = []
     if total_watts > psu_limit * PSU_SAFE_RATIO:
-        warnings.append(f"Ieteicams izvēlēties vismaz {recommended_psu}W barošanas bloku (sistēmas slodze ~{total_watts}W no {psu_limit}W).")
+        warnings.append(f"Ieteicams izvēlēties vismaz {recommended_psu}W barošanas bloku (sistēmas slodze ar rezervi ~{total_watts}W no {psu_limit}W).")
     if not perf["balance"]["balanced"]:
         warnings.append(perf["balance"]["label"])
 
@@ -261,6 +283,7 @@ def evaluate_custom_build(selection: dict):
         "psu_watts": psu_limit,
         "psu_pct": round((total_watts / psu_limit) * 100),
         "recommended_psu": recommended_psu,
+        "recommended_psu_id": rec_psu_opt["id"] if rec_psu_opt else None,
         "score": avg_score,
         "tier": tier,
         "fps": perf["fps"],
@@ -298,7 +321,7 @@ def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = "")
             for ram in PC_PARTS["ram"]:
                 for storage in PC_PARTS["storage"]:
                     for psu in PC_PARTS["psu_case"]:
-                        watts = cpu["watts"] + gpu["watts"] + ram["watts"] + storage["watts"] + 45
+                        watts = _estimate_build_watts(cpu, gpu, ram, storage)
                         if watts > psu["psu_watts"] * PSU_SAFE_RATIO:
                             continue
                         subtotal = cpu["price"] + gpu["price"] + ram["price"] + storage["price"] + psu["price"] + ASSEMBLY_FEE
