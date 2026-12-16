@@ -494,16 +494,23 @@ def api_configurator_parts():
 
 @app.route("/api/configurator/evaluate", methods=["POST"])
 def api_configurator_evaluate():
-    data = request.get_json(force=True)
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Nederīgs pieprasījuma formāts"}), 400
     return jsonify(evaluate_custom_build(data))
 
 
 @app.route("/api/configurator/optimize", methods=["POST"])
 def api_configurator_optimize():
-    data = request.get_json(force=True)
-    budget = float(data.get("budget", 750))
-    goal = data.get("goal", "gaming")
-    promo_code = data.get("promo_code", "")
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Nederīgs pieprasījuma formāts"}), 400
+    try:
+        budget = float(data.get("budget", 750))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Budžetam jābūt skaitlim"}), 400
+    goal = str(data.get("goal", "gaming") or "gaming")
+    promo_code = str(data.get("promo_code", "") or "")
     return jsonify(optimize_pc_build(budget, goal, promo_code))
 
 

@@ -129,6 +129,51 @@ def apply_promo(amount: float, code: str):
     }
 
 
+PSU_SAFE_RATIO = 0.80
+
+
+def _recommend_psu_watts(total_watts: int) -> int:
+    needed = total_watts / PSU_SAFE_RATIO
+    for w in (550, 600, 650, 750, 850, 1000):
+        if w >= needed:
+            return w
+    return 1000
+
+
+def _find_upgrade_hint(cpu: dict, gpu: dict, ram: dict, storage: dict, psu_case: dict, avg_score: int):
+    candidates = []
+    current = {"cpu": cpu, "gpu": gpu, "ram": ram}
+    labels = {"cpu": "CPU", "gpu": "GPU", "ram": "RAM"}
+    for key in ("cpu", "gpu", "ram"):
+        cur = current[key]
+        for part in PC_PARTS[key]:
+            extra = part["price"] - cur["price"]
+            if extra <= 0 or part["score"] <= cur["score"]:
+                continue
+            n_cpu = part if key == "cpu" else cpu
+            n_gpu = part if key == "gpu" else gpu
+            n_ram = part if key == "ram" else ram
+            n_score = round((n_cpu["score"] * 0.35) + (n_gpu["score"] * 0.45) + (n_ram["score"] * 0.20))
+            gain = n_score - avg_score
+            if gain < 2:
+                continue
+            n_watts = n_cpu["watts"] + n_gpu["watts"] + n_ram["watts"] + storage["watts"] + 45
+            needs_psu = n_watts > psu_case["psu_watts"] * PSU_SAFE_RATIO
+            candidates.append((gain / extra, -extra, {
+                "slot": key,
+                "slot_label": labels[key],
+                "part_id": part["id"],
+                "part_name": part["name"],
+                "extra_price": extra,
+                "score_gain": gain,
+                "needs_psu": needs_psu
+            }))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return candidates[0][2]
+
+
 def _calculate_fps_and_balance(cpu: dict, gpu: dict, ram: dict):
     ram_bonus = 1.04 if ram["score"] >= 90 else 1.0
     cs2_1080 = round(((cpu["score"] * 1.75) + (gpu["score"] * 1.45)) * ram_bonus)
@@ -147,15 +192,15 @@ def _calculate_fps_and_balance(cpu: dict, gpu: dict, ram: dict):
         balanced = True
     else:
         bottleneck_pct = max(2, abs(gap) // 3)
-        balance_label = f"Ideāls CPU un GPU līdzsvars (novirze tikai ~{bottleneck_pct}%)"
+        balance_label = f"Labs CPU un GPU līdzsvars (novirze tikai ~{bottleneck_pct}%)"
         balanced = True
 
     return {
         "fps": [
-            {"game": "Counter-Strike 2", "fps": cs2_1080, "fps_1440": round(cs2_1080 * 0.76)},
-            {"game": "Fortnite (Epic)", "fps": fn_1080, "fps_1440": round(fn_1080 * 0.72)},
-            {"game": "GTA V (Ultra)", "fps": gta_1080, "fps_1440": round(gta_1080 * 0.74)},
-            {"game": "Cyberpunk 2077", "fps": cp_1080, "fps_1440": round(cp_1080 * 0.68)}
+            {"game": "Counter-Strike 2", "fps": cs2_1080, "fps_1440": round(cs2_1080 * 0.76), "fps_4k": round(cs2_1080 * 0.48)},
+            {"game": "Fortnite (Epic)", "fps": fn_1080, "fps_1440": round(fn_1080 * 0.72), "fps_4k": round(fn_1080 * 0.43)},
+            {"game": "GTA V (Ultra)", "fps": gta_1080, "fps_1440": round(gta_1080 * 0.74), "fps_4k": round(gta_1080 * 0.46)},
+            {"game": "Cyberpunk 2077", "fps": cp_1080, "fps_1440": round(cp_1080 * 0.68), "fps_4k": round(cp_1080 * 0.39)}
         ],
         "balance": {
             "balanced": balanced,
@@ -166,6 +211,8 @@ def _calculate_fps_and_balance(cpu: dict, gpu: dict, ram: dict):
 
 
 def evaluate_custom_build(selection: dict):
+    if not isinstance(selection, dict):
+        selection = {}
     cpu = next((x for x in PC_PARTS["cpu"] if x["id"] == selection.get("cpu")), PC_PARTS["cpu"][0])
     gpu = next((x for x in PC_PARTS["gpu"] if x["id"] == selection.get("gpu")), PC_PARTS["gpu"][0])
     ram = next((x for x in PC_PARTS["ram"] if x["id"] == selection.get("ram")), PC_PARTS["ram"][0])
@@ -174,8 +221,10 @@ def evaluate_custom_build(selection: dict):
 
     total_watts = cpu["watts"] + gpu["watts"] + ram["watts"] + storage["watts"] + 45
     psu_limit = psu_case["psu_watts"]
+    recommended_psu = _recommend_psu_watts(total_watts)
     subtotal = cpu["price"] + gpu["price"] + ram["price"] + storage["price"] + psu_case["price"] + ASSEMBLY_FEE
-    promo = apply_promo(subtotal, selection.get("promo_code", ""))
+    promo_raw = str(selection.get("promo_code") or "").strip()
+    promo = apply_promo(subtotal, promo_raw)
 
     avg_score = round((cpu["score"] * 0.35) + (gpu["score"] * 0.45) + (ram["score"] * 0.20))
     if avg_score >= 90:
@@ -185,39 +234,62 @@ def evaluate_custom_build(selection: dict):
     else:
         tier = "1080p eSports un ikdienas darbs"
 
-    warnings = []
-    if total_watts > psu_limit * 0.8:
-        warnings.append(f"Ieteicams izvēlēties 750W barošanas bloku (sistēmas slodze ~{total_watts}W).")
-    if gpu["id"] == "rtx4070" and cpu["id"] == "i5-12400f":
-        warnings.append("Spēcīgai RTX 4070 videokartei vēlams Ryzen 7 vai Core i7 procesors.")
-
     perf = _calculate_fps_and_balance(cpu, gpu, ram)
+    warnings = []
+    if total_watts > psu_limit * PSU_SAFE_RATIO:
+        warnings.append(f"Ieteicams izvēlēties vismaz {recommended_psu}W barošanas bloku (sistēmas slodze ~{total_watts}W no {psu_limit}W).")
+    if not perf["balance"]["balanced"]:
+        warnings.append(perf["balance"]["label"])
+
+    upgrade_hint = _find_upgrade_hint(cpu, gpu, ram, storage, psu_case, avg_score)
     summary = f"{cpu['name']} | {gpu['name']} | {ram['name']} | {storage['name']} | {psu_case['name']}"
+    breakdown = [
+        {"label": "CPU", "name": cpu["name"], "price": cpu["price"]},
+        {"label": "GPU", "name": gpu["name"], "price": gpu["price"]},
+        {"label": "RAM", "name": ram["name"], "price": ram["price"]},
+        {"label": "SSD/HDD", "name": storage["name"], "price": storage["price"]},
+        {"label": "PSU + Korpuss", "name": psu_case["name"], "price": psu_case["price"]},
+        {"label": "Salikšana + 24 mēn. garantija", "name": "Darbnīcas pakalpojums", "price": ASSEMBLY_FEE}
+    ]
     return {
         "subtotal": subtotal,
         "discount": promo["discount"],
         "final_price": promo["final_price"],
         "promo_valid": promo["valid"],
+        "promo_entered": bool(promo_raw),
         "watts": total_watts,
         "psu_watts": psu_limit,
+        "psu_pct": round((total_watts / psu_limit) * 100),
+        "recommended_psu": recommended_psu,
         "score": avg_score,
         "tier": tier,
         "fps": perf["fps"],
         "balance": perf["balance"],
         "warnings": warnings,
+        "upgrade_hint": upgrade_hint,
+        "breakdown": breakdown,
+        "assembly_fee": ASSEMBLY_FEE,
         "summary": summary
     }
 
 
 def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = ""):
-    target_budget = max(545.0, float(budget or 750))
+    try:
+        parsed_budget = float(budget)
+    except (TypeError, ValueError):
+        parsed_budget = 750.0
+    min_build = sum(min(p["price"] for p in PC_PARTS[k]) for k in ("cpu", "gpu", "ram", "storage", "psu_case")) + ASSEMBLY_FEE
+    max_build = sum(max(p["price"] for p in PC_PARTS[k]) for k in ("cpu", "gpu", "ram", "storage", "psu_case")) + ASSEMBLY_FEE
+    target_budget = max(float(min_build), parsed_budget)
+    promo_code = str(promo_code or "").strip()
+
     best_score = -1.0
     best_selection = {
-        "cpu": "i5-12400f",
-        "gpu": "rx6600",
-        "ram": "16gb",
-        "storage": "500gb",
-        "psu_case": "600w",
+        "cpu": PC_PARTS["cpu"][0]["id"],
+        "gpu": PC_PARTS["gpu"][0]["id"],
+        "ram": PC_PARTS["ram"][0]["id"],
+        "storage": PC_PARTS["storage"][0]["id"],
+        "psu_case": PC_PARTS["psu_case"][0]["id"],
         "promo_code": promo_code
     }
 
@@ -227,7 +299,7 @@ def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = "")
                 for storage in PC_PARTS["storage"]:
                     for psu in PC_PARTS["psu_case"]:
                         watts = cpu["watts"] + gpu["watts"] + ram["watts"] + storage["watts"] + 45
-                        if watts > psu["psu_watts"] * 0.82:
+                        if watts > psu["psu_watts"] * PSU_SAFE_RATIO:
                             continue
                         subtotal = cpu["price"] + gpu["price"] + ram["price"] + storage["price"] + psu["price"] + ASSEMBLY_FEE
                         final = apply_promo(subtotal, promo_code)["final_price"]
@@ -260,10 +332,14 @@ def optimize_pc_build(budget: float, goal: str = "gaming", promo_code: str = "")
         "qhd": "1440p QHD izšķirtspējai",
         "workstation": "darbstacijai un video montāžai"
     }
+    cap_note = ""
+    if parsed_budget > max_build:
+        cap_note = f" Šī ir jaudīgākā pieejamā komplektācija katalogā (bez atlaides līdz {max_build} €)."
     eval_data["selection"] = best_selection
+    eval_data["goal"] = goal
     eval_data["reason"] = (
         f"AI piemeklēja sabalansētāko komplektāciju {goal_labels.get(goal, 'spēlēm')} "
-        f"budžetā līdz {target_budget:.0f} € (gala cena: {eval_data['final_price']:.0f} €)."
+        f"budžetā līdz {target_budget:.0f} € (gala cena: {eval_data['final_price']:.0f} €).{cap_note}"
     )
     return eval_data
 

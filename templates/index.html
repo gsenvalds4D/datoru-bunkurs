@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="author" content="Guntis Šenvalds">
     <title>Datoru Bunkurs — Jaunu un lietotu datoru veikals, detaļas un datu seifs</title>
-    <link rel="stylesheet" href="/static/style.css?v=5">
+    <link rel="stylesheet" href="/static/style.css?v=6">
     <link rel="stylesheet" href="/static/theme3d.css">
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#0f172a">
@@ -188,6 +188,7 @@
                         <select id="cfg-psu"></select>
                         <label>Atlaižu kods (piem., BUNKURS10 vai SKOLA15)</label>
                         <input type="text" id="cfg-promo" placeholder="Ievadi atlaižu kodu...">
+                        <div id="cfg-promo-status" class="small" style="margin-top:0.35rem;"></div>
                     </div>
 
                     <div class="card">
@@ -203,6 +204,7 @@
                             <div class="res-switch">
                                 <button type="button" class="res-btn active" data-res="1080">1080p Full HD</button>
                                 <button type="button" class="res-btn" data-res="1440">1440p QHD</button>
+                                <button type="button" class="res-btn" data-res="2160">4K Ultra</button>
                             </div>
                         </div>
                         <div class="gauge-row">
@@ -222,13 +224,21 @@
                             </div>
                         </div>
                         <div id="cfg-fps-bars"></div>
+                        <div id="cfg-balance" style="margin-top:0.75rem;"></div>
+                        <div id="cfg-warnings" style="margin-top:0.5rem;"></div>
+                        <div id="cfg-upgrade-hint" style="margin-top:0.5rem;"></div>
+                        <div id="cfg-breakdown" style="margin-top:0.75rem;"></div>
                         <div id="cfg-summary" class="muted small" style="margin-top:0.6rem;"></div>
                         <div class="calc-summary">
                             <div>
                                 <div class="muted small">Kopējā summa (ar salikšanu un garantiju):</div>
                                 <strong id="cfg-final-price" style="font-size: 1.45rem; color: var(--success);">0 &euro;</strong>
                             </div>
-                            <button id="cfg-order-btn" type="button">Pasūtīt komplektāciju</button>
+                            <div class="cfg-actions">
+                                <button id="cfg-copy-btn" class="btn-outline-sm" type="button">Kopēt kopsavilkumu</button>
+                                <button id="cfg-share-btn" class="btn-outline-sm" type="button">Kopēt saiti</button>
+                                <button id="cfg-order-btn" type="button">Pasūtīt komplektāciju</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -648,7 +658,7 @@
     </aside>
 
     <div id="toast-container" class="toast-container"></div>
-    <script src="/static/app.js?v=3"></script>
+    <script src="/static/app.js?v=4"></script>
     <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
     
     <script src="/static/core3d.js"></script>

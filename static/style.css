@@ -1048,3 +1048,76 @@ html, body {
     }
 }
 /* === END BUNKURS_GRID_NAV_V5 === */
+
+/* === BUNKURS_CONFIGURATOR_V6 === */
+.cfg-info-box {
+    font-size: 0.82rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.45);
+    color: var(--text);
+    margin-bottom: 0.4rem;
+}
+.cfg-ok {
+    border-color: rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.12);
+}
+.cfg-warn-box {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.14);
+}
+.cfg-upgrade-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.12);
+}
+.cfg-breakdown-wrap summary {
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--accent-light);
+    padding: 0.35rem 0;
+}
+.cfg-breakdown-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    margin-top: 0.3rem;
+}
+.cfg-breakdown-table td {
+    padding: 0.32rem 0.4rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+.cfg-disc-row td {
+    color: var(--success);
+    font-weight: 700;
+}
+.cfg-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+}
+body.light-theme .cfg-info-box {
+    background: #f8fafc;
+    color: #0f172a;
+}
+body.light-theme .cfg-ok {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+}
+body.light-theme .cfg-warn-box {
+    background: #fffbeb;
+    border-color: #fcd34d;
+}
+body.light-theme .cfg-upgrade-box {
+    background: #f0f9ff;
+    border-color: #7dd3fc;
+}
+/* === END BUNKURS_CONFIGURATOR_V6 === */

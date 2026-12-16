@@ -720,37 +720,193 @@ $$(".res-btn[data-res]").forEach((btn) => btn.addEventListener("click", () => {
     if (latestBuild) renderFpsBars(latestBuild.fps);
 }));
 
+function cfgEsc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+let cfgReqSeq = 0;
+let cfgPromoTimer = null;
+
 function renderFpsBars(fpsList) {
     if (!fpsList) return;
+    const resLabel = selectedRes === "2160" ? "4K" : `${selectedRes}p`;
     $("#cfg-fps-bars").innerHTML = fpsList.map((f) => {
-        const val = selectedRes === "1440" ? f.fps_1440 : f.fps;
+        const val = selectedRes === "2160" ? (f.fps_4k ?? Math.round(f.fps * 0.44)) : (selectedRes === "1440" ? f.fps_1440 : f.fps);
         const pct = Math.min(100, Math.round((val / 320) * 100));
-        return `<div class="fps-bar-item"><div class="pc-top small"><span>${f.game} (${selectedRes}p)</span><strong style="color:var(--accent-light);">~${val} FPS</strong></div><div class="fps-bar-track"><div class="fps-bar-fill" style="width:${pct}%;"></div></div></div>`;
+        return `<div class="fps-bar-item"><div class="pc-top small"><span>${cfgEsc(f.game)} (${resLabel})</span><strong style="color:var(--accent-light);">~${val} FPS</strong></div><div class="fps-bar-track"><div class="fps-bar-fill" style="width:${pct}%;"></div></div></div>`;
     }).join("");
 }
 
 function renderPsuGauge(watts, psuWatts) {
     const pct = Math.min(100, Math.round((watts / psuWatts) * 100));
-    $("#cfg-psu-gauge").innerHTML = `<div><div class="muted small">PSU Slodze (${pct}%)</div><strong>~${watts}W / ${psuWatts}W</strong></div>`;
+    const color = pct > 80 ? "#ef4444" : (pct > 65 ? "#f59e0b" : "#10b981");
+    $("#cfg-psu-gauge").innerHTML = `<div><div class="muted small">PSU Slodze (${pct}%)</div><strong style="color:${color};">~${watts}W / ${psuWatts}W</strong></div>`;
+}
+
+function applyCfgQueryParams() {
+    const params = new URLSearchParams(window.location.search);
+    const map = [["cpu", "#cfg-cpu"], ["gpu", "#cfg-gpu"], ["ram", "#cfg-ram"], ["storage", "#cfg-storage"], ["psu", "#cfg-psu"]];
+    let hasBuildParam = false;
+    map.forEach(([k, sel]) => {
+        const val = params.get(k);
+        const el = $(sel);
+        if (val && el && Array.from(el.options).some((o) => o.value === val)) {
+            el.value = val;
+            hasBuildParam = true;
+        }
+    });
+    const promo = params.get("promo");
+    if (promo && $("#cfg-promo")) {
+        $("#cfg-promo").value = promo;
+    }
+    if (hasBuildParam && typeof switchTab === "function") {
+        switchTab("builder");
+    }
+}
+
+function copyCfgText(text, btn, okLabel) {
+    const done = () => {
+        if (!btn) return;
+        const orig = btn.dataset.origLabel || btn.textContent;
+        btn.dataset.origLabel = orig;
+        btn.textContent = okLabel;
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => window.prompt("Kopē tekstu:", text));
+    } else {
+        window.prompt("Kopē tekstu:", text);
+    }
+}
+
+function renderCfgExtras(data) {
+    const balEl = $("#cfg-balance");
+    if (balEl && data.balance) {
+        const cls = data.balance.balanced ? "cfg-info-box cfg-ok" : "cfg-info-box cfg-warn-box";
+        balEl.innerHTML = `<div class="${cls}"><strong>CPU/GPU līdzsvars:</strong> ${cfgEsc(data.balance.label)}</div>`;
+    }
+
+    const warnEl = $("#cfg-warnings");
+    if (warnEl) {
+        const warns = Array.isArray(data.warnings) ? data.warnings : [];
+        warnEl.innerHTML = warns.map((w) => `<div class="cfg-info-box cfg-warn-box">&#9888; ${cfgEsc(w)}</div>`).join("");
+    }
+
+    const hintEl = $("#cfg-upgrade-hint");
+    if (hintEl) {
+        const h = data.upgrade_hint;
+        if (h) {
+            const psuTxt = h.needs_psu ? " (automātiski tiks pielāgots 750W PSU)" : "";
+            hintEl.innerHTML = `<div class="cfg-info-box cfg-upgrade-box"><span><strong>Izdevīgākais uzlabojums:</strong> ${cfgEsc(h.slot_label)} &rarr; ${cfgEsc(h.part_name)} (<strong>+${h.extra_price} &euro;</strong>, +${h.score_gain} pkt.${psuTxt})</span><button type="button" id="cfg-apply-upgrade" class="btn-outline-sm">Piemērot</button></div>`;
+            const applyBtn = $("#cfg-apply-upgrade");
+            if (applyBtn) {
+                applyBtn.addEventListener("click", () => {
+                    const target = $(`#cfg-${h.slot}`);
+                    if (target) target.value = h.part_id;
+                    if (h.needs_psu && $("#cfg-psu") && Array.from($("#cfg-psu").options).some((o) => o.value === "750w")) {
+                        $("#cfg-psu").value = "750w";
+                    }
+                    evaluateConfigurator();
+                });
+            }
+        } else {
+            hintEl.innerHTML = `<div class="cfg-info-box cfg-ok">Šī jau ir jaudīgākā CPU/GPU/RAM kombinācija katalogā.</div>`;
+        }
+    }
+
+    const promoEl = $("#cfg-promo-status");
+    if (promoEl) {
+        if (!data.promo_entered) {
+            promoEl.textContent = "";
+        } else if (data.promo_valid && data.discount > 0) {
+            promoEl.innerHTML = `<span style="color:var(--success);font-weight:700;">Atlaide piemērota: -${Number(data.discount).toFixed(0)} &euro;</span>`;
+        } else {
+            promoEl.innerHTML = `<span style="color:#f59e0b;font-weight:600;">Atlaižu kods nav derīgs.</span>`;
+        }
+    }
+
+    const brEl = $("#cfg-breakdown");
+    if (brEl && Array.isArray(data.breakdown)) {
+        const rows = data.breakdown.map((r) => `<tr><td>${cfgEsc(r.label)}</td><td>${cfgEsc(r.name)}</td><td style="text-align:right;white-space:nowrap;">${r.price} &euro;</td></tr>`).join("");
+        const discRow = data.discount > 0 ? `<tr class="cfg-disc-row"><td colspan="2">Atlaižu kods</td><td style="text-align:right;white-space:nowrap;">-${Number(data.discount).toFixed(0)} &euro;</td></tr>` : "";
+        brEl.innerHTML = `<details class="cfg-breakdown-wrap"><summary>Tāmes sadalījums pa detaļām</summary><table class="cfg-breakdown-table"><tbody>${rows}${discRow}</tbody></table></details>`;
+    }
 }
 
 async function initConfigurator() {
     const res = await fetch("/api/configurator/parts");
+    if (!res.ok) return;
     const parts = await res.json();
-    const fill = (sel, items) => { $(sel).innerHTML = items.map((i) => `<option value="${i.id}">${i.name} (+${i.price} €)</option>`).join(""); };
+    const fill = (sel, items) => { $(sel).innerHTML = items.map((i) => `<option value="${cfgEsc(i.id)}">${cfgEsc(i.name)} (+${i.price} &euro;)</option>`).join(""); };
     fill("#cfg-cpu", parts.cpu);
     fill("#cfg-gpu", parts.gpu);
     fill("#cfg-ram", parts.ram);
     fill("#cfg-storage", parts.storage);
     fill("#cfg-psu", parts.psu_case);
-    ["#cfg-cpu", "#cfg-gpu", "#cfg-ram", "#cfg-storage", "#cfg-psu", "#cfg-promo"].forEach((s) => { $(s).addEventListener("change", evaluateConfigurator); $(s).addEventListener("input", evaluateConfigurator); });
+    applyCfgQueryParams();
+
+    ["#cfg-cpu", "#cfg-gpu", "#cfg-ram", "#cfg-storage", "#cfg-psu"].forEach((s) => {
+        $(s).addEventListener("change", evaluateConfigurator);
+    });
+    const promoInput = $("#cfg-promo");
+    if (promoInput) {
+        promoInput.addEventListener("input", () => {
+            clearTimeout(cfgPromoTimer);
+            cfgPromoTimer = setTimeout(evaluateConfigurator, 300);
+        });
+        promoInput.addEventListener("change", evaluateConfigurator);
+    }
+
+    const copyBtn = $("#cfg-copy-btn");
+    if (copyBtn) {
+        copyBtn.addEventListener("click", () => {
+            if (!latestBuild) return;
+            const txt = `Datoru Bunkurs komplektācija:
+${latestBuild.summary}
+Indekss: ${latestBuild.score}/100 (${latestBuild.tier})
+Jauda: ~${latestBuild.watts}W / ${latestBuild.psu_watts}W
+Cena: ${Number(latestBuild.final_price).toFixed(0)} €`;
+            copyCfgText(txt, copyBtn, "Nokopēts!");
+        });
+    }
+
+    const shareBtn = $("#cfg-share-btn");
+    if (shareBtn) {
+        shareBtn.addEventListener("click", () => {
+            if (!latestBuild || !latestBuild.selection) return;
+            const u = new URL(window.location.href);
+            u.searchParams.set("cpu", latestBuild.selection.cpu);
+            u.searchParams.set("gpu", latestBuild.selection.gpu);
+            u.searchParams.set("ram", latestBuild.selection.ram);
+            u.searchParams.set("storage", latestBuild.selection.storage);
+            u.searchParams.set("psu", latestBuild.selection.psu_case);
+            if (latestBuild.selection.promo_code) u.searchParams.set("promo", latestBuild.selection.promo_code);
+            else u.searchParams.delete("promo");
+            copyCfgText(u.toString(), shareBtn, "Saite nokopēta!");
+        });
+    }
+
     evaluateConfigurator();
 }
 
 async function evaluateConfigurator() {
-    const payload = { cpu: $("#cfg-cpu").value, gpu: $("#cfg-gpu").value, ram: $("#cfg-ram").value, storage: $("#cfg-storage").value, psu_case: $("#cfg-psu").value, promo_code: $("#cfg-promo").value };
-    const res = await fetch("/api/configurator/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const seq = ++cfgReqSeq;
+    const payload = {
+        cpu: $("#cfg-cpu").value,
+        gpu: $("#cfg-gpu").value,
+        ram: $("#cfg-ram").value,
+        storage: $("#cfg-storage").value,
+        psu_case: $("#cfg-psu").value,
+        promo_code: $("#cfg-promo").value.trim()
+    };
+    const res = await fetch("/api/configurator/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) return;
     const data = await res.json();
+    if (seq !== cfgReqSeq || data.error) return;
     latestBuild = { ...data, selection: payload };
     $("#cfg-tier").textContent = data.tier;
     $("#cfg-score-label").textContent = `${data.score} / 100`;
@@ -759,6 +915,7 @@ async function evaluateConfigurator() {
     $("#cfg-final-price").textContent = `${data.final_price.toFixed(0)} €`;
     renderPsuGauge(data.watts, data.psu_watts);
     renderFpsBars(data.fps);
+    renderCfgExtras(data);
     renderXrayCase(data.score);
 }
 
