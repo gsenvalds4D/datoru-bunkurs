@@ -71,9 +71,9 @@
             } else if (hint.includes("model") || hint.includes("ieric") || hint.includes("device")) {
                 el.value = "ASUS ROG Strix G16 / RTX 4070";
             } else if (el.tagName === "TEXTAREA" || hint.includes("aprakst") || hint.includes("problem") || hint.includes("piezim")) {
-                el.value = "Profilaktiskā dzesēšanas sistēmas tīrīšana, termopastas maiņa un 3D slodzes tests.";
+                if (!el.closest("#shop-section, .filters, .search-bar")) { el.value = "Profesionāla dzesēšanas sistēmas tīrīšana, termopastas maiņa un 3D slodzes tests."; }
             } else if (el.type === "text") {
-                el.value = "Demo ieraksts #2026";
+                if (!el.closest("#shop-section, .filters, .search-bar") && el.type !== "search" && !/search|mekl/i.test(el.id + el.name + el.placeholder)) { el.value = "Jānis Bērziņš"; }
             } else {
                 return;
             }

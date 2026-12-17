@@ -1138,3 +1138,28 @@ body.light-theme .cfg-upgrade-box {
     font-weight: 600;
 }
 /* === END BUNKURS_CONFIGURATOR_V7 === */
+
+/* === BUNKURS_UI_FIX_V8 === */
+#pcs-grid, .pcs-grid, .products-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.15rem;
+}
+@media (max-width: 1180px) {
+    #pcs-grid, .pcs-grid, .products-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 640px) {
+    #pcs-grid, .pcs-grid, .products-grid {
+        grid-template-columns: 1fr;
+    }
+}
+.pc-price, .product-price {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.site-footer, #author-footer {
+    padding-bottom: 5.5rem !important;
+}
+/* === END BUNKURS_UI_FIX_V8 === */
