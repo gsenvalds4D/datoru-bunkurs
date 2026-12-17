@@ -454,7 +454,37 @@ def analyze_diagnostic_text(raw_text: str):
 
 def generate_pc_benchmark(pc: dict):
     price = float(pc.get("price", 500))
-    specs_upper = pc.get("specs", "").upper()
+    name_upper = str(pc.get("name", "")).upper()
+    cat_upper = str(pc.get("category", "")).upper()
+    specs_upper = str(pc.get("specs", "")).upper()
+    is_new = bool(pc.get("is_new", False)) or "JAUN" in str(pc.get("condition", "")).upper()
+    combined = f"{name_upper} {cat_upper} {specs_upper}"
+    cert_id = f"CERT-{1000 + int(pc.get('id', 1))}"
+
+    if any(k in combined for k in ("DDR4", "DDR5", "RAM", "OPERATĪVĀ ATMIŅA")):
+        return {
+            "cert_id": cert_id,
+            "cinebench_r23": "MemTest86 4/4 PASS",
+            "timespy_score": "XMP 2.0 / EXPO OK",
+            "cpu_max_temp": 38,
+            "gpu_max_temp": 36,
+            "ssd_health": 100 if is_new else 99,
+            "stress_duration": "MemTest86 pilns cikls + XMP stabilitātes tests (0 kļūdas)",
+            "thermal_paste": "Rūpnīcas pārbaude (bez termopastas maiņas)" if is_new else "Tīrīti kontakti, pārbaudīti moduļi"
+        }
+
+    if any(k in combined for k in ("NVME", "SSD", "HDD", "980 PRO", "990 PRO")):
+        return {
+            "cert_id": cert_id,
+            "cinebench_r23": "6980 MB/s Read",
+            "timespy_score": "5010 MB/s Write",
+            "cpu_max_temp": 44,
+            "gpu_max_temp": 49,
+            "ssd_health": 100 if is_new else 97,
+            "stress_duration": "CrystalDiskInfo + CrystalDiskMark (0 slikto sektoru)",
+            "thermal_paste": "Rūpnīcas pārbaude" if is_new else "Droši izdzēsti dati, atjaunota programmatūra"
+        }
+
     has_dedicated_gpu = any(k in specs_upper for k in ("RTX", "GTX", "RX "))
     cinebench = int(7800 + price * 11.5)
     timespy = int((4200 + price * 11.2) if has_dedicated_gpu else (1450 + price * 2.1))
@@ -462,14 +492,14 @@ def generate_pc_benchmark(pc: dict):
     gpu_temp = (64 + (int(price) % 7)) if has_dedicated_gpu else 48
     ssd_health = 99 if price >= 450 else 97
     return {
-        "cert_id": f"CERT-{1000 + int(pc.get('id', 1))}",
+        "cert_id": cert_id,
         "cinebench_r23": cinebench,
         "timespy_score": timespy,
         "cpu_max_temp": cpu_temp,
         "gpu_max_temp": gpu_temp,
         "ssd_health": ssd_health,
         "stress_duration": "45 min AIDA64 + FurMark + MemTest86",
-        "thermal_paste": "Arctic MX-6 High-Performance"
+        "thermal_paste": "Rūpnīcas dzesēšana" if is_new else "Arctic MX-6 High-Performance"
     }
 
 

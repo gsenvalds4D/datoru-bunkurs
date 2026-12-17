@@ -89,11 +89,18 @@
     // Drukajama A4 tame ar QR kodu
     document.getElementById("db-print-quote-btn").addEventListener("click", () => {
         const picks = [];
-        document.querySelectorAll("select").forEach((sel) => {
-            if (sel.id && sel.id.startsWith("qr-")) return;
+        const cfgLabels = {
+            "cfg-cpu": "Procesors (CPU)",
+            "cfg-gpu": "Videokarte (GPU)",
+            "cfg-ram": "Operatīvā atmiņa (RAM)",
+            "cfg-storage": "Datu nesējs (SSD / HDD)",
+            "cfg-psu": "Barošanas bloks (PSU) un korpuss",
+            "cfg-psu_case": "Barošanas bloks (PSU) un korpuss"
+        };
+        document.querySelectorAll("select[id^='cfg-']").forEach((sel) => {
             const opt = sel.options[sel.selectedIndex];
             if (opt && opt.text) {
-                const label = sel.id ? sel.id.replace(/^cfg[-_]?/i, "").toUpperCase() : "KOMPONENTE";
+                const label = cfgLabels[sel.id] || sel.id.replace(/^cfg[-_]?/i, "").toUpperCase();
                 picks.push("<tr><td style='padding:8px;border-bottom:1px solid #cbd5e1;'><strong>" + label + "</strong></td><td style='padding:8px;border-bottom:1px solid #cbd5e1;'>" + opt.text + "</td></tr>");
             }
         });
