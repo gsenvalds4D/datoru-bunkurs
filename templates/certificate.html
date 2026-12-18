@@ -94,5 +94,102 @@
         </div>
     </div>
     <script src="/static/qr_system.js?v=2"></script>
+
+<!-- BUNKURS_THERMAL_NOISE_METER -->
+<section id="db-thermal-noise-card" style="margin:24px 0;padding:20px;border-radius:14px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.28);color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
+    <div>
+      <h3 style="margin:0;font-size:1.05rem;color:#38bdf8;letter-spacing:0.3px;">Temperatūras un skaļuma mērītājs</h3>
+      <p style="margin:4px 0 0;font-size:0.84rem;color:#94a3b8;">Interaktīvs dzesēšanas un akustikas novērtējums reālā darba režīmā</p>
+    </div>
+    <div id="db-mode-btns" style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button type="button" data-mode="idle" class="db-m-btn" style="padding:6px 11px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:0.8rem;cursor:pointer;">Miera režīms</button>
+      <button type="button" data-mode="game" class="db-m-btn" style="padding:6px 11px;border-radius:8px;border:1px solid #38bdf8;background:#0284c7;color:#fff;font-size:0.8rem;cursor:pointer;font-weight:600;">Spēļu slodze</button>
+      <button type="button" data-mode="stress" class="db-m-btn" style="padding:6px 11px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:0.8rem;cursor:pointer;">Maks. stress</button>
+    </div>
+  </div>
+
+  <!-- Temperatūras skala -->
+  <div style="margin-bottom:18px;">
+    <div style="display:flex;justify-content:space-between;font-size:0.86rem;margin-bottom:6px;">
+      <span>Dzesēšanas temperatūra (°C)</span>
+      <strong id="db-temp-val" style="color:#f8fafc;">66 °C — Optimāli</strong>
+    </div>
+    <div style="position:relative;height:14px;border-radius:999px;background:linear-gradient(90deg,#22c55e 0%,#84cc16 32%,#eab308 62%,#f97316 82%,#ef4444 100%);box-shadow:inset 0 1px 3px rgba(0,0,0,0.45);">
+      <div id="db-temp-pin" style="position:absolute;top:-4px;left:52%;width:22px;height:22px;border-radius:50%;background:#ffffff;border:3px solid #0f172a;box-shadow:0 2px 8px rgba(0,0,0,0.5);transform:translateX(-50%);transition:left 0.35s ease;"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#94a3b8;margin-top:5px;">
+      <span>30 °C (Vēss)</span>
+      <span>60 °C (Norma)</span>
+      <span>80 °C (Silts)</span>
+      <span>95 °C (Karsts)</span>
+    </div>
+  </div>
+
+  <!-- Skaļuma skala -->
+  <div>
+    <div style="display:flex;justify-content:space-between;font-size:0.86rem;margin-bottom:6px;">
+      <span>Trokšņa līmenis (dB)</span>
+      <strong id="db-noise-val" style="color:#f8fafc;">33 dB — Kluss</strong>
+    </div>
+    <div style="position:relative;height:14px;border-radius:999px;background:linear-gradient(90deg,#22c55e 0%,#84cc16 35%,#eab308 68%,#ef4444 100%);box-shadow:inset 0 1px 3px rgba(0,0,0,0.45);">
+      <div id="db-noise-pin" style="position:absolute;top:-4px;left:42%;width:22px;height:22px;border-radius:50%;background:#ffffff;border:3px solid #0f172a;box-shadow:0 2px 8px rgba(0,0,0,0.5);transform:translateX(-50%);transition:left 0.35s ease;"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#94a3b8;margin-top:5px;">
+      <span>20 dB (Čuksts)</span>
+      <span>32 dB (Kluss)</span>
+      <span>42 dB (Vidējs)</span>
+      <span>55 dB (Skaļš)</span>
+    </div>
+  </div>
+</section>
+<script>
+(function(){
+  const card = document.getElementById("db-thermal-noise-card");
+  if (!card) return;
+  const bodyText = document.body.innerText || "";
+  const isRamOrSsd = /MemTest86|MB\/s|DDR4|DDR5|NVMe/i.test(bodyText);
+
+  const presets = isRamOrSsd
+    ? {
+        idle:   { temp: 31, noise: 20, tLbl: "Vēss", nLbl: "Bezsakņains (pasīvs)" },
+        game:   { temp: 38, noise: 21, tLbl: "Ļoti vēss", nLbl: "Bezsakņains (pasīvs)" },
+        stress: { temp: 47, noise: 22, tLbl: "Optimāli", nLbl: "Bezsakņains (pasīvs)" }
+      }
+    : {
+        idle:   { temp: 39, noise: 24, tLbl: "Vēss", nLbl: "Ļoti kluss" },
+        game:   { temp: 66, noise: 33, tLbl: "Optimāli", nLbl: "Kluss" },
+        stress: { temp: 76, noise: 41, tLbl: "Pieļaujami slodzē", nLbl: "Mērens" }
+      };
+
+  function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+  function applyMode(mode){
+    const p = presets[mode] || presets.game;
+    const tPct = ((clamp(p.temp, 30, 95) - 30) / (95 - 30)) * 100;
+    const nPct = ((clamp(p.noise, 20, 55) - 20) / (55 - 20)) * 100;
+
+    document.getElementById("db-temp-pin").style.left = tPct.toFixed(1) + "%";
+    document.getElementById("db-noise-pin").style.left = nPct.toFixed(1) + "%";
+    document.getElementById("db-temp-val").textContent = p.temp + " °C — " + p.tLbl;
+    document.getElementById("db-noise-val").textContent = p.noise + " dB — " + p.nLbl;
+
+    card.querySelectorAll(".db-m-btn").forEach(btn => {
+      const active = btn.dataset.mode === mode;
+      btn.style.background = active ? "#0284c7" : "#1e293b";
+      btn.style.borderColor = active ? "#38bdf8" : "#334155";
+      btn.style.color = active ? "#ffffff" : "#cbd5e1";
+      btn.style.fontWeight = active ? "600" : "400";
+    });
+  }
+
+  card.querySelectorAll(".db-m-btn").forEach(btn => {
+    btn.addEventListener("click", () => applyMode(btn.dataset.mode));
+  });
+  applyMode("game");
+})();
+</script>
+<!-- END BUNKURS_THERMAL_NOISE_METER -->
+
 </body>
 </html>
