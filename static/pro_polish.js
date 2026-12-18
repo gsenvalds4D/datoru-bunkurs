@@ -135,3 +135,12 @@
         win.document.close();
     });
 })();
+
+/* === DEMO_PARAM_GUARD === */
+document.addEventListener("DOMContentLoaded", () => {
+    const isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
+    const demoBtn = document.getElementById("db-demo-fill-btn");
+    if (demoBtn && !isDemo) {
+        demoBtn.style.display = "none";
+    }
+});

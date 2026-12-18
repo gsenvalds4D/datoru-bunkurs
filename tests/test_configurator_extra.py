@@ -82,5 +82,14 @@ class ConfiguratorExtraTestCase(unittest.TestCase):
         self.assertEqual(r2.status_code, 400)
 
 
+
+    def test_ram_and_ssd_certificate_metrics(self):
+        from services import generate_pc_benchmark
+        ram_cert = generate_pc_benchmark({"id": 7, "name": "Kingston Fury 32GB DDR4", "price": 89, "category": "Komponentes", "specs": "DDR4 3200MHz", "is_new": True})
+        self.assertIn("MemTest86", str(ram_cert["cinebench_r23"]))
+        self.assertNotIn("Arctic MX-6", ram_cert["thermal_paste"])
+        ssd_cert = generate_pc_benchmark({"id": 8, "name": "Samsung 980 PRO 1TB NVMe SSD", "price": 99, "category": "Komponentes", "specs": "NVMe Gen4", "is_new": True})
+        self.assertIn("MB/s", str(ssd_cert["cinebench_r23"]))
+
 if __name__ == "__main__":
     unittest.main()

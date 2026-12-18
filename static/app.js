@@ -404,7 +404,7 @@ function openProductDetail(pcId) {
 
     const mainImgHtml = gallery.length
         ? `<img id="pd-main-img" src="/static/product_images/${gallery[0]}" alt="${pc.name}" style="width:100%; max-height:330px; object-fit:contain; background:#050914; border-radius:12px; border:1px solid var(--border);">`
-        : `<div style="height:180px; border-radius:12px; border:1px dashed var(--border); display:flex; align-items:center; justify-content:center; color:var(--muted);">Nav pievienota fotogrāfija</div>`;
+        : `<div style="height:180px; border-radius:12px; border:1px dashed var(--border); display:flex; align-items:center; justify-content:center; color:var(--muted);">Datoru Bunkurs — pārbaudīta komponente</div>`;
 
     const thumbsHtml = gallery.length > 1
         ? `<div class="inline-form" style="margin-top:0.6rem;">${gallery.map((g, i) => `
@@ -438,8 +438,10 @@ function openProductDetail(pcId) {
 function askAboutProduct(productName) {
     $("#product-detail-modal").classList.add("hidden");
     $("#ai-panel").classList.remove("hidden");
-    $("#ai-input").value = `Vai "${productName}" ir uz vietas un derēs manam datoram?`;
+    $("#ai-input").value = `Vai "${productName}" ir uz vietas un derēs manam datoram? Kādas ir tā galvenās priekšrocības?`;
     $("#ai-input").focus();
+    const aiForm = $("#ai-form");
+    if (aiForm) aiForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
 }
 
 $("#pc-max-price").addEventListener("input", (e) => {
