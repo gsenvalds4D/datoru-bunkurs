@@ -25,6 +25,16 @@
         .actions { max-width: 760px; margin: 0 auto 1rem; display: flex; justify-content: space-between; align-items: center; }
         .btn { background: #0284c7; color: #fff; border: none; padding: 0.65rem 1.2rem; border-radius: 8px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 0.9rem; }
         .btn-sec { background: #475569; }
+                .timeline { display: flex; justify-content: space-between; position: relative; margin: 1.5rem 0 1.75rem; padding: 0 0.5rem; }
+        .timeline::before { content: ""; position: absolute; top: 14px; left: 10%; right: 10%; height: 3px; background: #cbd5e1; z-index: 1; }
+        .t-step { position: relative; z-index: 2; text-align: center; flex: 1; font-size: 0.8rem; color: #64748b; }
+        .t-dot { width: 28px; height: 28px; border-radius: 50%; background: #e2e8f0; border: 3px solid #cbd5e1; margin: 0 auto 0.45rem; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8rem; color: #64748b; }
+        .t-step.done .t-dot { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .t-step.done { color: #166534; font-weight: 600; }
+        .t-step.active .t-dot { background: #0284c7; border-color: #0284c7; color: #fff; box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.2); }
+        .t-step.active { color: #0284c7; font-weight: 700; }
+        .t-step.cancelled .t-dot { background: #dc2626; border-color: #dc2626; color: #fff; }
+        .t-step.cancelled { color: #991b1b; font-weight: 700; }
         @media print {
             body { background: #fff; padding: 0; }
             .actions { display: none; }
@@ -56,6 +66,38 @@
 
         <h2 style="margin-bottom: 0.4rem;">Ierīces pieņemšanas un darba izpildes kvīts</h2>
         <p class="meta">Noskenē QR kodu vai ievadi kodu <strong>{{ r.code }}</strong> Datoru Bunkurs sistēmā.</p>
+
+        {% set st = (r.status or '') | lower %}
+        {% set step_idx = 0 %}
+        {% set is_cancelled = false %}
+        {% if 'atcel' in st or 'noraid' in st %}
+            {% set is_cancelled = true %}
+        {% elif 'pabeig' in st or 'gatav' in st or 'izdats' in st or 'izsnieg' in st %}
+            {% set step_idx = 3 %}
+        {% elif 'remont' in st or 'proces' in st or 'gaida' in st or 'darb' in st %}
+            {% set step_idx = 2 %}
+        {% elif 'diagnost' in st or 'pārbaud' in st %}
+            {% set step_idx = 1 %}
+        {% endif %}
+
+        <div class="timeline">
+            <div class="t-step {% if is_cancelled %}cancelled{% elif step_idx > 0 %}done{% else %}active{% endif %}">
+                <div class="t-dot">{% if step_idx > 0 and not is_cancelled %}✓{% else %}1{% endif %}</div>
+                <div>Pieņemts</div>
+            </div>
+            <div class="t-step {% if is_cancelled %}{% elif step_idx > 1 %}done{% elif step_idx == 1 %}active{% endif %}">
+                <div class="t-dot">{% if step_idx > 1 %}✓{% else %}2{% endif %}</div>
+                <div>Diagnostika</div>
+            </div>
+            <div class="t-step {% if is_cancelled %}{% elif step_idx > 2 %}done{% elif step_idx == 2 %}active{% endif %}">
+                <div class="t-dot">{% if step_idx > 2 %}✓{% else %}3{% endif %}</div>
+                <div>Remonts</div>
+            </div>
+            <div class="t-step {% if is_cancelled %}{% elif step_idx == 3 %}done{% endif %}">
+                <div class="t-dot">{% if step_idx == 3 %}✓{% else %}4{% endif %}</div>
+                <div>Gatavs</div>
+            </div>
+        </div>
 
         <table>
             <tr><th>Klients</th><td>{{ r.customer_name }}</td></tr>
