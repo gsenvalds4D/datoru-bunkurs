@@ -1,6 +1,7 @@
 # Autors: Guntis Šenvalds
 import json
 import os
+import secrets
 import sqlite3
 from datetime import datetime
 from werkzeug.security import generate_password_hash
@@ -186,14 +187,21 @@ def init_db():
     _ensure_column(cur, "vault_requests", "reply_stored_filename", "TEXT DEFAULT ''")
     _ensure_column(cur, "vault_requests", "ownership_confirmed", "INTEGER NOT NULL DEFAULT 1")
 
+    env_admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
     if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        initial_admin_pass = env_admin_pass or (secrets.token_urlsafe(24) if os.environ.get("RENDER") else "2026")
         cur.executemany(
             "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             [
-                ("Galvenais Administrators", "admin@datorubunkurs.lv", "20002026", generate_password_hash("2026"), "admin", now),
+                ("Galvenais Administrators", "admin@datorubunkurs.lv", "20002026", generate_password_hash(initial_admin_pass), "admin", now),
                 ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash("parole123"), "customer", now)
             ]
+        )
+    elif env_admin_pass:
+        cur.execute(
+            "UPDATE users SET password_hash = ? WHERE role = 'admin'",
+            (generate_password_hash(env_admin_pass),),
         )
 
     if cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:

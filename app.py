@@ -248,7 +248,21 @@ def auth_login():
     conn = get_db()
     user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     conn.close()
-    if not user or not check_password_hash(user["password_hash"], password):
+    if not user:
+        return jsonify({"error": "Nepareizs e-pasts vai parole."}), 401
+
+    if user["role"] == "admin":
+        env_admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+        if env_admin_pass:
+            valid_pass = hmac.compare_digest(password.encode("utf-8"), env_admin_pass.encode("utf-8"))
+        elif os.environ.get("RENDER"):
+            return jsonify({"error": "Administratora pieeja atspējota — serverī jāiestata ADMIN_PASSWORD."}), 403
+        else:
+            valid_pass = check_password_hash(user["password_hash"], password)
+    else:
+        valid_pass = check_password_hash(user["password_hash"], password)
+
+    if not valid_pass:
         return jsonify({"error": "Nepareizs e-pasts vai parole."}), 401
 
     session["user_id"] = user["id"]
@@ -775,6 +789,8 @@ def admin_login():
         valid_user = username in ("admin", "admin@datorubunkurs.lv")
     if env_pass:
         valid_pass = hmac.compare_digest(password.encode("utf-8"), env_pass.encode("utf-8"))
+    elif os.environ.get("RENDER"):
+        return jsonify({"error": "Administratora pieeja atspējota — serverī jāiestata ADMIN_PASSWORD."}), 403
     else:
         valid_pass = bool(admin_row and check_password_hash(admin_row["password_hash"], password))
     if valid_user and valid_pass:
