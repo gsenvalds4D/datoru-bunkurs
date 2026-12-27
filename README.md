@@ -35,7 +35,7 @@ Pilna cikla tīmekļa lietotne datoru un komponenšu tirdzniecībai, servisa dia
 
 ## Galvenā autora paveiktais
 
-Projektā (77 komiti `main` zarā) galvenais autors **Guntis Šenvalds** ir izstrādājis pilnu platformas arhitektūru, servera loģiku, lietotāja saskarni un izvietošanas konfigurāciju:
+Projektā (79 komiti `main` zarā) galvenais autors **Guntis Šenvalds** ir izstrādājis pilnu platformas arhitektūru, servera loģiku, lietotāja saskarni un izvietošanas konfigurāciju:
 
 ### 1. Servera puse un API (**54 Flask maršrutu definīcijas** failā `app.py`)
 - **Lapas un dokumenti:** sākumlapa (`/`), kontaktu lapa (`/kontakti`), pasūtījumu un servisa izsekošana (`/track`, `/track/<code>`), čeks (`/receipt/<code>`), pasūtījuma skats (`/order/<id>`), sertifikāts (`/certificate/<id>`) un administrēšanas panelis (`/bunkurs-admin`).
