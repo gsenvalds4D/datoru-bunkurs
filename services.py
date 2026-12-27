@@ -505,7 +505,7 @@ def generate_pc_benchmark(pc: dict):
 
 def generate_repairs_csv(rows):
     output = io.StringIO()
-    writer = csv.writer(output, delimiter=";")
+    writer = csv.writer(output, delimiter=",")
     writer.writerow(["Kods", "Klients", "Kontakts", "Ierīce", "Veids", "Problēma", "Statuss", "Cena (EUR)", "Vizītes laiks", "Meistara piezīme", "Reģistrēts"])
     for r in rows:
         writer.writerow([
