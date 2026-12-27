@@ -188,8 +188,11 @@
 
     <!-- PRECES REDIĢĒŠANAS MODĀLAIS LOGS -->
     <div id="edit-pc-modal" class="modal hidden">
-        <div class="modal-box">
-            <h3>Rediģēt preci</h3>
+        <div class="modal-box" style="max-height:85vh; overflow-y:auto; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.5rem;">
+                <h3 style="margin:0;">Rediģēt preci</h3>
+                <button type="button" id="edit-pc-close-x" class="btn-outline-sm" aria-label="Aizvērt" style="padding:0.2rem 0.55rem;">&#10005;</button>
+            </div>
             <form id="edit-pc-form">
                 <input type="hidden" id="edit-pc-id">
                 <label>Nosaukums</label>
@@ -471,7 +474,15 @@
             $("#edit-pc-name").value = p.name;
             $("#edit-pc-price").value = p.price;
             $("#edit-pc-qty").value = p.stock_qty;
-            $("#edit-pc-grade").value = p.grade;
+            const gradeSel = $("#edit-pc-grade");
+            const gradeVal = p.grade || "";
+            if (gradeVal && !Array.from(gradeSel.options).some((o) => o.value === gradeVal)) {
+                const opt = document.createElement("option");
+                opt.value = gradeVal;
+                opt.textContent = gradeVal;
+                gradeSel.appendChild(opt);
+            }
+            gradeSel.value = gradeVal;
             $("#edit-pc-specs").value = p.specs;
             $("#edit-pc-cond").value = p.condition;
             $("#edit-pc-warr").value = p.warranty;
@@ -479,7 +490,10 @@
             $("#edit-pc-modal").classList.remove("hidden");
         }
 
-        $("#edit-pc-cancel").addEventListener("click", () => $("#edit-pc-modal").classList.add("hidden"));
+        const closeEditModal = () => $("#edit-pc-modal").classList.add("hidden");
+        $("#edit-pc-cancel").addEventListener("click", closeEditModal);
+        const editCloseX = $("#edit-pc-close-x");
+        if (editCloseX) editCloseX.addEventListener("click", closeEditModal);
 
         $("#edit-pc-form").addEventListener("submit", async (e) => {
             e.preventDefault();
