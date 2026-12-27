@@ -514,3 +514,89 @@ def generate_repairs_csv(rows):
             r.get("preferred_time", ""), r.get("tech_note", ""), r["created_at"]
         ])
     return output.getvalue().encode("utf-8-sig")
+
+def generate_repairs_xlsx(rows):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Remonti"
+
+    headers = [
+        "Kods", "Klients", "Kontakts", "Ierīce", "Veids", "Problēma",
+        "Statuss", "Cena (EUR)", "Vizītes laiks", "Meistara piezīme", "Reģistrēts"
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    zebra_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+    thin_border = Border(
+        left=Side(style="thin", color="CBD5E1"),
+        right=Side(style="thin", color="CBD5E1"),
+        top=Side(style="thin", color="CBD5E1"),
+        bottom=Side(style="thin", color="CBD5E1"),
+    )
+
+    status_colors = {
+        "pabeigts": ("DCFCE7", "166534"),
+        "gatavs": ("DCFCE7", "166534"),
+        "procesā": ("FEF3C7", "92400E"),
+        "diagnostika": ("FEF3C7", "92400E"),
+        "gaida": ("FFEDD5", "9A3412"),
+        "jauns": ("DBEAFE", "1E40AF"),
+        "saņemts": ("DBEAFE", "1E40AF"),
+        "atcelts": ("FEE2E2", "991B1B"),
+    }
+
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = thin_border
+    ws.row_dimensions[1].height = 24
+
+    for row_idx, r in enumerate(rows, start=2):
+        values = [
+            r["code"], r["customer_name"], r["contact"], r["device"],
+            r["service_type"], r["problem"], r["status"], r["price"],
+            r.get("preferred_time", ""), r.get("tech_note", ""), r["created_at"]
+        ]
+        ws.append(values)
+
+        is_even = (row_idx % 2 == 0)
+        for col_idx in range(1, len(values) + 1):
+            cell = ws.cell(row=row_idx, column=col_idx)
+            cell.border = thin_border
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            if is_even:
+                cell.fill = zebra_fill
+
+            # Statusa kolonnas (7. kolonna) krāsojums
+            if col_idx == 7:
+                st_low = str(cell.value or "").lower()
+                for key, (bg, fg) in status_colors.items():
+                    if key in st_low:
+                        cell.fill = PatternFill(start_color=bg, end_color=bg, fill_type="solid")
+                        cell.font = Font(name="Calibri", size=11, bold=True, color=fg)
+                        cell.alignment = Alignment(horizontal="center", vertical="center")
+                        break
+
+    # Automātiski pielāgojam kolonnu platumu (lai nebūtu ###)
+    for col_idx in range(1, len(headers) + 1):
+        max_len = len(str(headers[col_idx - 1]))
+        for row_idx in range(2, ws.max_row + 1):
+            val = str(ws.cell(row=row_idx, column=col_idx).value or "")
+            if len(val) > max_len:
+                max_len = len(val)
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 4, 12), 45)
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

@@ -18,7 +18,7 @@ from services import (
     apply_promo,
     evaluate_custom_build,
     generate_pc_benchmark,
-    generate_repairs_csv,
+    generate_repairs_xlsx,
     inspect_uploaded_archive,
     optimize_pc_build,
 )
@@ -1093,11 +1093,11 @@ def export_repairs_csv():
     conn = get_db()
     rows = [dict(r) for r in conn.execute("SELECT * FROM repairs ORDER BY id DESC").fetchall()]
     conn.close()
-    csv_bytes = generate_repairs_csv(rows)
+    csv_bytes = generate_repairs_xlsx(rows)
     return Response(
         csv_bytes,
-        mimetype="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.csv"}
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=datoru_bunkurs_remonti.xlsx"}
     )
 
 
