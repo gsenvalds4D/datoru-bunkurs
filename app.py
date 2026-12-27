@@ -4,6 +4,8 @@ import os
 import random
 import uuid
 from datetime import datetime
+import hmac
+import secrets
 from functools import wraps
 from flask import Flask, Response, jsonify, render_template, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -30,7 +32,7 @@ except ImportError:
     HAS_PILLOW = False
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "datoru-bunkurs-vault-2026")
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 init_db()
 
@@ -269,6 +271,8 @@ def auth_login():
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
     session.pop("user_id", None)
+    session.pop("admin_unlocked", None)
+    session.pop("vault_unlocked", None)
     return jsonify({"ok": True})
 
 
@@ -756,15 +760,23 @@ def admin_status():
 @app.route("/api/admin/login", methods=["POST"])
 def admin_login():
     data = request.get_json(force=True)
-    username = str(data.get("username", "admin")).strip().lower()
+    username = str(data.get("username", "")).strip().lower()
     password = str(data.get("password", "")).strip()
 
     conn = get_db()
     admin_row = conn.execute("SELECT * FROM users WHERE role = 'admin' LIMIT 1").fetchone()
     conn.close()
 
-    valid_user = username in ("admin", "admin@datorubunkurs.lv")
-    valid_pass = bool(admin_row and check_password_hash(admin_row["password_hash"], password))
+    env_user = os.environ.get("ADMIN_USERNAME", "").strip().lower()
+    env_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+    if env_user:
+        valid_user = hmac.compare_digest(username.encode("utf-8"), env_user.encode("utf-8"))
+    else:
+        valid_user = username in ("admin", "admin@datorubunkurs.lv")
+    if env_pass:
+        valid_pass = hmac.compare_digest(password.encode("utf-8"), env_pass.encode("utf-8"))
+    else:
+        valid_pass = bool(admin_row and check_password_hash(admin_row["password_hash"], password))
     if valid_user and valid_pass:
         session["admin_unlocked"] = True
         session["vault_unlocked"] = True

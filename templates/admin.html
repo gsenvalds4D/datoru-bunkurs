@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SLEPENAIS VADĪBAS CENTRS — Datoru Bunkurs Admin</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <title>Vadības panelis — Datoru Bunkurs Admin</title>
+    <link rel="stylesheet" href="/static/style.css?v=2">
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="shortcut icon" type="image/png" href="/static/icon-192.png">
+    <style>
+        body.admin-locked #nav-qr-btn { display: none !important; }
+    </style>
 </head>
-<body>
+<body class="admin-locked">
     <div class="bg-grid" aria-hidden="true"></div>
 
     <header class="navbar">
@@ -16,7 +19,7 @@
             <span class="pulse-dot" style="background:#f59e0b; box-shadow:0 0 12px #f59e0b;"></span>
             <div>
                 <h1>BUNKURS <span>ADMIN</span></h1>
-                <p class="brand-sub">Slepenais pasūtījumu, kataloga un Seifa failu centrs</p>
+                <p class="brand-sub">Pasūtījumu, kataloga un Datu Seifa pārvaldības panelis</p>
             </div>
         </div>
         <div class="header-tools">
@@ -29,10 +32,10 @@
         <section id="admin-login-box" class="card lock-box">
             <span class="badge" style="color:#f59e0b; background:rgba(245,158,11,0.16);">IEROBEŽOTA PIEEJA</span>
             <h2 style="margin-top:0.5rem;">Administratora autorizācija</h2>
-            <p class="muted small">Ievadi administratora lietotājvārdu un paroli (noklusējuma: <strong>admin</strong> / <strong>2026</strong>).</p>
+            <p class="muted small">Ievadi administratora lietotājvārdu un paroli, lai piekļūtu vadības panelim.</p>
             <form id="admin-login-form">
                 <label>Lietotājvārds vai e-pasts</label>
-                <input type="text" id="adm-user" value="admin" required>
+                <input type="text" id="adm-user" placeholder="Ievadi lietotājvārdu vai e-pastu..." autocomplete="username" required>
                 <label>Parole</label>
                 <input type="password" id="adm-pass" placeholder="Ievadi paroli..." required>
                 <button type="submit" style="width:100%;">Ielogoties vadības panelī</button>
@@ -251,11 +254,13 @@
                 $("#admin-login-box").classList.add("hidden");
                 $("#admin-dashboard").classList.remove("hidden");
                 $("#admin-logout-btn").classList.remove("hidden");
+                document.body.classList.remove("admin-locked");
                 loadOverview();
             } else {
                 $("#admin-login-box").classList.remove("hidden");
                 $("#admin-dashboard").classList.add("hidden");
                 $("#admin-logout-btn").classList.add("hidden");
+                document.body.classList.add("admin-locked");
             }
         }
 
@@ -612,6 +617,6 @@
 
         checkAdmin();
     </script>
-    <script src="/static/qr_system.js?v=2"></script>
+    <script src="/static/qr_system.js?v=3"></script>
 </body>
 </html>

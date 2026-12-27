@@ -85,7 +85,7 @@
         const btn = document.createElement("button");
         btn.id = "nav-qr-btn";
         btn.type = "button";
-        btn.textContent = "QR Kods";
+        btn.textContent = "QR kods";
         btn.style.cssText = "margin-left:0;white-space:nowrap;flex-shrink:0;padding:0.45rem 0.85rem;border-radius:10px;border:1px solid #38bdf8;background:rgba(56,189,248,0.16);color:#38bdf8;font-weight:700;cursor:pointer;font-size:0.85rem;";
         btn.addEventListener("click", () => {
             const target = document.getElementById("db-qr-hub");

@@ -464,6 +464,11 @@ button:hover, .btn-link:hover { opacity: 0.92; }
     background: transparent;
     color: var(--text);
     border: 1px solid var(--border);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
 }
 
 .btn-outline:hover, .btn-outline-sm:hover {
