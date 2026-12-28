@@ -22,6 +22,62 @@ def _ensure_column(cur, table: str, column: str, definition: str):
         cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+def _backfill_default_product_images(conn):
+    """Piesaista GitHub repozitorijā esošās SVG ilustrācijas precēm bez attēla."""
+    import json as _json
+    import os as _os
+
+    img_dir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "static", "product_images")
+    default_map = {
+        "Bunkurs Apex RTX 4070 Ultra": "gaming_pc.svg",
+        "Bunkurs Gaming Pro RTX": "gaming_pc.svg",
+        "Bunkurs Office Silent G4": "workstation_pc.svg",
+        "Bunkurs Workstation X": "workstation_pc.svg",
+        "NVIDIA GeForce RTX 4060 8GB OC": "gpu_card.svg",
+        "AMD Ryzen 5 5600X + B550 komplekts": "gpu_card.svg",
+        "Kingston Fury 32GB (2x16GB) DDR4": "ssd_ram.svg",
+        "Samsung 980 PRO 1TB NVMe SSD": "ssd_ram.svg",
+    }
+    category_fallback = {
+        "Spēlēm": "gaming_pc.svg",
+        "Darbam": "workstation_pc.svg",
+        "Darbstacija": "workstation_pc.svg",
+        "Komponentes": "gpu_card.svg",
+    }
+
+    rows = conn.execute(
+        "SELECT id, name, category, image_filename, gallery_json FROM pcs"
+    ).fetchall()
+    updated = 0
+    for r in rows:
+        pid = r[0]
+        name = r[1] or ""
+        cat = r[2] or ""
+        img = (r[3] or "").strip()
+        gal_raw = (r[4] or "").strip()
+        if img or (gal_raw and gal_raw != "[]"):
+            continue
+        fname = default_map.get(name)
+        if not fname:
+            lname = name.lower()
+            if any(k in lname for k in ("laptop", "portat", "macbook", "thinkpad", "zenbook")):
+                fname = "laptop_pro.svg"
+            elif any(k in lname for k in ("ram", "ddr", "ssd", "nvme")):
+                fname = "ssd_ram.svg"
+            elif any(k in lname for k in ("rtx", "gtx", "radeon", "gpu")):
+                fname = "gpu_card.svg"
+            else:
+                fname = category_fallback.get(cat, "gaming_pc.svg")
+        if fname and _os.path.isfile(_os.path.join(img_dir, fname)):
+            conn.execute(
+                "UPDATE pcs SET image_filename = ?, gallery_json = ? WHERE id = ?",
+                (fname, _json.dumps([fname]), pid),
+            )
+            updated += 1
+    if updated:
+        conn.commit()
+
+
 def init_db():
     conn = get_db()
     cur = conn.cursor()
@@ -250,6 +306,7 @@ def init_db():
         )
 
     conn.commit()
+    _backfill_default_product_images(conn)
     conn.close()
 
 
