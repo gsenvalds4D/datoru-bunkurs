@@ -10,6 +10,25 @@
     <style>
         body.admin-locked #nav-qr-btn,
         body.admin-locked #db-qr-hub { display: none !important; }
+        header.navbar {
+            padding-left: 1.5rem;
+            padding-right: 1.5rem;
+        }
+        header.navbar .header-tools a[href="/"] { order: 1; }
+        header.navbar .header-tools #nav-qr-btn { order: 2; }
+        header.navbar .header-tools #admin-logout-btn { order: 3; }
+        #adm-pcs-list .service-row { flex-wrap: wrap; align-items: center; }
+        .repair-admin-row { gap: 0.9rem; flex-wrap: wrap; align-items: flex-end; }
+        .admin-field-wrap { display: flex; flex-direction: column; gap: 0.2rem; }
+        .admin-field-wrap label { margin: 0; font-size: 0.74rem; color: var(--muted); }
+        .admin-field-wrap select,
+        .admin-field-wrap input { margin-bottom: 0; }
+        @media (max-width: 640px) {
+            header.navbar {
+                padding-left: 1rem;
+                padding-right: 1rem;
+            }
+        }
     </style>
 </head>
 <body class="admin-locked">
@@ -48,7 +67,7 @@
             <div class="vault-topbar">
                 <div>
                     <h2>Klientu pasūtījumi, preču galerija un Seifa faili</h2>
-                    <p class="muted small">Pievieno savus lietotos datorus un detaļas (līdz 5 foto vienai precei), pārvaldi cenas un redzi rēķinus.</p>
+                    <p class="muted small">Pievieno jaunus un lietotus datorus vai detaļas (līdz 5 foto vienai precei), pārvaldi cenas, atlikumus un rēķinus.</p>
                 </div>
                 <div class="inline-form">
                     <a href="/api/export/repairs.csv" class="btn-link">Eksportēt remontus (CSV)</a>
@@ -130,38 +149,42 @@
                         <label>Testu rezultāti / Stāvokļa apraksts</label>
                         <input type="text" id="adm-pc-cond" placeholder="Piem., Svaiga termopasta, pārbaudīts stresa testā">
 
-                        <div class="inline-form">
-                            <div style="flex:1;">
-                                <label>Garantija</label>
-                                <input type="text" id="adm-pc-warr" value="12 mēnešu garantija">
+                        <div class="inline-form" style="flex-wrap:wrap;">
+                            <div style="flex:1; min-width:170px;">
+                                <label for="adm-pc-warr">Garantija</label>
+                                <input type="text" id="adm-pc-warr" value="12 mēnešu garantija" placeholder="Piem., 12 mēnešu garantija" style="width:100%; box-sizing:border-box;">
                             </div>
-                            <div style="flex:1;">
-                                <label>Cena (&euro;) *</label>
-                                <input type="number" id="adm-pc-price" min="1" step="1" required>
+                            <div style="flex:1; min-width:130px;">
+                                <label for="adm-pc-price">Cena (&euro;) *</label>
+                                <input type="number" id="adm-pc-price" min="1" step="1" placeholder="Piem., 450" autocomplete="off" style="width:100%; box-sizing:border-box;" required>
                             </div>
                         </div>
 
-                        <label>Preces fotogrāfijas (vari iezīmēt 1 līdz 5 bildes uzreiz)</label>
-                        <input type="file" id="adm-pc-imgs" accept=".jpg,.jpeg,.png,.webp" multiple>
+                        <label for="adm-pc-imgs">Preces fotogrāfijas (vari iezīmēt 1 līdz 5 bildes uzreiz)</label>
+                        <div class="inline-form" style="margin-bottom:0.85rem; align-items:center; flex-wrap:wrap;">
+                            <label for="adm-pc-imgs" class="btn-outline-sm" style="margin:0; cursor:pointer;">Izvēlēties attēlus</label>
+                            <span id="adm-pc-imgs-label" class="small muted">Nav izvēlēts neviens fails</span>
+                            <input type="file" id="adm-pc-imgs" accept=".jpg,.jpeg,.png,.webp" multiple class="hidden">
+                        </div>
 
                         <button type="submit">Publicēt veikalā</button>
                     </form>
                 </div>
 
-                <div>
-                    <div class="card">
-                        <h3>2. Esošais veikala katalogs (Labot cenu / atlikumu / foto)</h3>
-                        <div id="adm-pcs-list" style="max-height: 410px; overflow-y: auto;"></div>
-                    </div>
-
-                    <div class="card">
-                        <h3>Drošība: Nomainīt Administratora paroli</h3>
-                        <form id="adm-pass-form" class="inline-form">
-                            <input type="password" id="adm-new-pass" placeholder="Jaunā admin parole (min. 4 simboli)..." style="flex:1; margin-bottom:0;" required>
-                            <button type="submit" class="btn-outline">Saglabāt paroli</button>
-                        </form>
-                    </div>
+                <div class="card">
+                    <h3>2. Esošais veikala katalogs (labot cenu / atlikumu / foto)</h3>
+                    <div id="adm-pcs-list" style="max-height: 515px; overflow-y: auto;"></div>
                 </div>
+            </div>
+
+            <div class="card">
+                <h3>Drošība: nomainīt administratora paroli</h3>
+                <p class="muted small" style="margin:-0.25rem 0 0.75rem;">Tiešsaistes serverī (Render) parole tiek pārvaldīta caur vides mainīgo <code>ADMIN_PASSWORD</code> sadaļā <strong>Render &rarr; Environment</strong>.</p>
+                <form id="adm-pass-form" class="inline-form" style="flex-wrap:wrap;">
+                    <input type="password" id="adm-new-pass" minlength="10" placeholder="Jaunā admin parole (min. 10 simboli)..." style="flex:1; min-width:220px; margin-bottom:0;" required>
+                    <button type="submit" class="btn-outline">Saglabāt paroli</button>
+                </form>
+                <p id="adm-pass-msg" class="small" style="margin:0.55rem 0 0;"></p>
             </div>
 
             <!-- 3. KO KLIENTI IR PASŪTĪJUŠI -->
@@ -285,6 +308,7 @@
 
         $("#adm-pass-form").addEventListener("submit", async (e) => {
             e.preventDefault();
+            const msgEl = $("#adm-pass-msg");
             const res = await fetch("/api/admin/change-password", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -293,11 +317,37 @@
             const data = await res.json();
             if (data.ok) {
                 $("#adm-new-pass").value = "";
+                if (msgEl) {
+                    msgEl.style.color = "var(--success, #34d399)";
+                    msgEl.textContent = "Administratora parole veiksmīgi nomainīta!";
+                }
                 toast("Administratora parole veiksmīgi nomainīta!");
             } else {
-                toast(data.error || "Kļūda mainot paroli", "error");
+                const errText = data.error || "Kļūda mainot paroli";
+                if (msgEl) {
+                    msgEl.style.color = "#f87171";
+                    msgEl.textContent = errText;
+                }
+                toast(errText, "error");
             }
         });
+
+        const pcImgsInput = $("#adm-pc-imgs");
+        const pcImgsLabel = $("#adm-pc-imgs-label");
+        const updatePcImgsLabel = () => {
+            if (!pcImgsInput || !pcImgsLabel) return;
+            const count = pcImgsInput.files ? pcImgsInput.files.length : 0;
+            if (count === 0) {
+                pcImgsLabel.textContent = "Nav izvēlēts neviens fails";
+            } else if (count === 1) {
+                pcImgsLabel.textContent = pcImgsInput.files[0].name;
+            } else {
+                pcImgsLabel.textContent = `Izvēlēti attēli: ${count}`;
+            }
+        };
+        if (pcImgsInput) pcImgsInput.addEventListener("change", updatePcImgsLabel);
+        const addPcFormEl = $("#adm-add-pc-form");
+        if (addPcFormEl) addPcFormEl.addEventListener("reset", () => setTimeout(updatePcImgsLabel, 0));
 
         $("#admin-logout-btn").addEventListener("click", async () => {
             await fetch("/api/admin/logout", { method: "POST" });
@@ -333,9 +383,9 @@
                             ? `<img src="/static/product_images/${p.image_filename}" alt="" style="width:52px; height:52px; object-fit:cover; border-radius:8px; border:1px solid var(--border);">`
                             : `<div title="Kategorijas ikona" style="width:52px; height:52px; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.28); display:flex; align-items:center; justify-content:center; color:#38bdf8;">${getCategoryIconSVG(p)}</div>`}
                         <div>
-                            <strong>${p.name}</strong> — <span class="price-tag" style="font-size:0.95rem;">${p.price} &euro;</span>
+                            <strong style="overflow-wrap:anywhere;">${p.name}</strong> <span class="price-tag" style="font-size:0.95rem; white-space:nowrap; margin-left:0.25rem;">${p.price} &euro;</span>
                             <div class="small muted">
-                                ${p.is_new ? "Jauns" : `Lietots (${p.grade})`} &bull; Atlikums: <strong>${p.stock_qty} gab.</strong> &bull; Foto: ${(p.gallery || []).length}
+                                ${p.is_new ? "Jauns" : `Lietots &bull; ${p.grade}`} &bull; Atlikums: <strong>${p.stock_qty} gab.</strong> &bull; Foto: ${(p.gallery || []).length}
                             </div>
                         </div>
                     </div>
@@ -453,18 +503,25 @@
                     <div style="flex:1;">
                         <div class="pc-top">
                             <strong>${r.code} &mdash; ${r.customer_name} (${r.contact})</strong>
-                            <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm">QR Akts</a>
+                            <a href="/receipt/${r.code}" target="_blank" class="btn-outline-sm">QR akts</a>
                         </div>
                         <div class="small">${r.device} [${r.service_type}]: ${r.problem}</div>
-                        <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" style="margin-top:0.4rem;">
+                        <label class="small muted" for="rnote-${r.id}" style="display:block; margin:0.45rem 0 0.15rem;">Tehniķa piezīme</label>
+                        <input type="text" id="rnote-${r.id}" value="${(r.tech_note || "").replace(/"/g, "&quot;")}" placeholder="Komentārs vai diagnostikas piezīme..." style="margin-bottom:0;">
                     </div>
-                    <div class="inline-form">
-                        <select id="rst-${r.id}">
-                            <option ${r.status === "Gaida" ? "selected" : ""}>Gaida</option>
-                            <option ${r.status === "Procesā" ? "selected" : ""}>Procesā</option>
-                            <option ${r.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
-                        </select>
-                        <input type="number" id="rpr-${r.id}" value="${r.price}" style="width:90px;">
+                    <div class="inline-form" style="align-items:flex-end; flex-wrap:wrap;">
+                        <div class="admin-field-wrap">
+                            <label for="rst-${r.id}">Statuss</label>
+                            <select id="rst-${r.id}">
+                                <option ${r.status === "Gaida" ? "selected" : ""}>Gaida</option>
+                                <option ${r.status === "Procesā" ? "selected" : ""}>Procesā</option>
+                                <option ${r.status === "Gatavs" ? "selected" : ""}>Gatavs</option>
+                            </select>
+                        </div>
+                        <div class="admin-field-wrap">
+                            <label for="rpr-${r.id}">Cena (&euro;)</label>
+                            <input type="number" id="rpr-${r.id}" value="${r.price}" min="0" step="1" style="width:96px;">
+                        </div>
                         <button class="btn-outline-sm" onclick="saveRepair(${r.id})">Saglabāt</button>
                     </div>
                 </div>

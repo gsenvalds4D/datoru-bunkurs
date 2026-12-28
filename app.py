@@ -803,10 +803,14 @@ def admin_login():
 @app.route("/api/admin/change-password", methods=["POST"])
 @admin_required
 def admin_change_password():
+    if os.environ.get("ADMIN_PASSWORD", "").strip() or os.environ.get("RENDER"):
+        return jsonify({
+            "error": "Tiešsaistē parole tiek pārvaldīta caur vides mainīgo ADMIN_PASSWORD (Render  Environment). Maini to tur un saglabā izmaiņas."
+        }), 400
     data = request.get_json(force=True)
     new_pass = str(data.get("new_password", "")).strip()
-    if len(new_pass) < 4:
-        return jsonify({"error": "Jaunajai parolei jābūt vismaz 4 simbolus garai."}), 400
+    if len(new_pass) < 10:
+        return jsonify({"error": "Jaunajai parolei jābūt vismaz 10 simbolus garai."}), 400
     conn = get_db()
     conn.execute("UPDATE users SET password_hash = ? WHERE role = 'admin'", (generate_password_hash(new_pass),))
     conn.commit()
