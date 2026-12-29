@@ -210,8 +210,45 @@
                 <h3>6. Servisa remonta pieteikumi</h3>
                 <div id="adm-repairs-list"></div>
             </div>
+
+            <!-- 7. KLIENTU ATSAUKSMES -->
+            <div class="card">
+                <h3>7. Klientu atsauksmes (labot / dzēst)</h3>
+                <div id="adm-reviews-list"></div>
+            </div>
         </section>
     </main>
+
+    <!-- ATSAUKSMES REDIĢĒŠANAS MODĀLAIS LOGS -->
+    <div id="edit-review-modal" class="modal hidden">
+        <div class="modal-box" style="max-height:85vh; overflow-y:auto; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.5rem;">
+                <h3 style="margin:0;">Rediģēt atsauksmi</h3>
+                <button type="button" onclick="closeEditReview()" class="btn-outline-sm" aria-label="Aizvērt" style="padding:0.2rem 0.55rem;">&#10005;</button>
+            </div>
+            <form id="edit-review-form" onsubmit="saveReviewEdit(event)">
+                <input type="hidden" id="edit-review-id">
+                <label>Autors *</label>
+                <input type="text" id="edit-review-author" required>
+                <label>Pakalpojums *</label>
+                <input type="text" id="edit-review-service" required>
+                <label>Vērtējums (1–5)</label>
+                <select id="edit-review-rating">
+                    <option value="5">5 / 5</option>
+                    <option value="4">4 / 5</option>
+                    <option value="3">3 / 5</option>
+                    <option value="2">2 / 5</option>
+                    <option value="1">1 / 5</option>
+                </select>
+                <label>Komentārs *</label>
+                <textarea id="edit-review-comment" rows="4" required></textarea>
+                <div style="display:flex; gap:0.5rem; margin-top:0.75rem;">
+                    <button type="submit" style="flex:1;">Saglabāt</button>
+                    <button type="button" class="btn-outline-sm" onclick="closeEditReview()">Atcelt</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- PRECES REDIĢĒŠANAS MODĀLAIS LOGS -->
     <div id="edit-pc-modal" class="modal hidden">
@@ -671,6 +708,94 @@
             });
             toast("Remonta dati saglabāti!");
             loadOverview();
+        }
+
+        let _admReviewsCache = {};
+
+        async function loadAdminReviews() {
+            const box = $("#adm-reviews-list");
+            if (!box) return;
+            const res = await fetch("/api/admin/reviews");
+            if (!res.ok) return;
+            const reviews = await res.json();
+            _admReviewsCache = {};
+            if (!reviews.length) {
+                box.innerHTML = `<p class="muted small">Nav nevienas atsauksmes.</p>`;
+                return;
+            }
+            box.innerHTML = reviews.map((r) => {
+                _admReviewsCache[r.id] = r;
+                const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+                return `<div class="list-row" style="border-bottom:1px solid rgba(255,255,255,0.08); padding:0.65rem 0; display:flex; justify-content:space-between; gap:1rem; align-items:flex-start; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:220px;">
+                        <strong>${esc(r.author)}</strong>
+                        <span class="badge" style="margin-left:0.4rem;">${esc(r.service_used)}</span>
+                        <span class="muted small" style="margin-left:0.4rem;">${Number(r.rating) || 5}/5 &middot; ${esc(r.created_at || "")}</span>
+                        <p class="small" style="margin:0.35rem 0 0;">${esc(r.comment)}</p>
+                    </div>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" class="btn-outline-sm" onclick="openEditReview(${r.id})">Labot</button>
+                        <button type="button" class="btn-outline-sm" style="border-color:#ff5a5f; color:#ff5a5f;" onclick="deleteReview(${r.id})">Dzēst</button>
+                    </div>
+                </div>`;
+            }).join("");
+        }
+
+        function openEditReview(id) {
+            const r = _admReviewsCache[id];
+            if (!r) return;
+            $("#edit-review-id").value = r.id;
+            $("#edit-review-author").value = r.author || "";
+            $("#edit-review-service").value = r.service_used || "";
+            $("#edit-review-rating").value = String(Math.max(1, Math.min(5, Number(r.rating) || 5)));
+            $("#edit-review-comment").value = r.comment || "";
+            $("#edit-review-modal").classList.remove("hidden");
+        }
+
+        function closeEditReview() {
+            $("#edit-review-modal").classList.add("hidden");
+        }
+
+        async function saveReviewEdit(e) {
+            e.preventDefault();
+            const id = $("#edit-review-id").value;
+            const res = await fetch(`/api/admin/reviews/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    author: $("#edit-review-author").value.trim(),
+                    service_used: $("#edit-review-service").value.trim(),
+                    rating: Number($("#edit-review-rating").value),
+                    comment: $("#edit-review-comment").value.trim()
+                })
+            });
+            if (res.ok) {
+                closeEditReview();
+                toast("Atsauksme atjaunināta!");
+                loadAdminReviews();
+            } else {
+                const d = await res.json().catch(() => ({}));
+                toast(d.error || "Neizdevās saglabāt atsauksmi!");
+            }
+        }
+
+        async function deleteReview(id) {
+            if (!confirm("Tiešām izdzēst šo atsauksmi?")) return;
+            const res = await fetch(`/api/admin/reviews/${id}`, { method: "DELETE" });
+            if (res.ok) {
+                toast("Atsauksme izdzēsta!");
+                loadAdminReviews();
+            } else {
+                toast("Neizdevās izdzēst atsauksmi!");
+            }
+        }
+
+        const _origLoadOverview = typeof loadOverview === "function" ? loadOverview : null;
+        if (_origLoadOverview) {
+            loadOverview = async function () {
+                await _origLoadOverview();
+                await loadAdminReviews();
+            };
         }
 
         checkAdmin();

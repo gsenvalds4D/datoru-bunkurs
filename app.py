@@ -815,6 +815,54 @@ def create_review():
 
 # -------------------- SLEPENĀ ADMINISTRATORA API (/bunkurs-admin) --------------------
 
+@app.route("/api/admin/reviews", methods=["GET"])
+@admin_required
+def admin_list_reviews():
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM reviews ORDER BY id DESC").fetchall()]
+    conn.close()
+    return jsonify(rows)
+
+
+@app.route("/api/admin/reviews/<int:review_id>", methods=["PUT"])
+@admin_required
+def admin_update_review(review_id):
+    data = request.get_json(force=True)
+    author = str(data.get("author", "")).strip()
+    service_used = str(data.get("service_used", "")).strip()
+    try:
+        rating = max(1, min(5, int(data.get("rating", 5))))
+    except (TypeError, ValueError):
+        rating = 5
+    comment = str(data.get("comment", "")).strip()
+
+    if not author or not service_used or not comment:
+        return jsonify({"error": "Aizpildi vārdu, pakalpojumu un atsauksmi"}), 400
+
+    conn = get_db()
+    cur = conn.execute(
+        "UPDATE reviews SET author = ?, service_used = ?, rating = ?, comment = ? WHERE id = ?",
+        (author, service_used, rating, comment, review_id),
+    )
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        return jsonify({"error": "Atsauksme nav atrasta"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/reviews/<int:review_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_review(review_id):
+    conn = get_db()
+    cur = conn.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+    conn.commit()
+    conn.close()
+    if cur.rowcount == 0:
+        return jsonify({"error": "Atsauksme nav atrasta"}), 404
+    return jsonify({"ok": True})
+
+
 @app.route("/api/admin/status", methods=["GET"])
 def admin_status():
     return jsonify({"unlocked": bool(session.get("admin_unlocked") or session.get("vault_unlocked"))})
