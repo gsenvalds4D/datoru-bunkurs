@@ -1,17 +1,33 @@
 # Autors: Guntis Šenvalds
+import base64
+import io
 import json
+import mimetypes
 import os
 import random
+import re
+import tempfile
 import uuid
 from datetime import datetime
 import hmac
 import secrets
 from functools import wraps
-from flask import Flask, Response, jsonify, render_template, request, send_from_directory, session
+from flask import Flask, Response, jsonify, render_template, request, send_file, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from ai_assistant import ask_bunkurs_ai
-from database import get_db, get_stats, init_db
+from database import (
+    delete_stored_file,
+    get_db,
+    get_stats,
+    get_stored_file,
+    get_table_columns,
+    init_db,
+    is_postgres,
+    save_stored_file,
+    sync_pg_sequence,
+    upsert_row,
+)
 from qr_svg import generate_qr_svg
 from services import (
     PC_PARTS,
@@ -114,13 +130,17 @@ def _save_product_image(file_storage):
                 ratio = 1280 / float(img.width)
                 img = img.resize((1280, int(img.height * ratio)), Image.Resampling.LANCZOS)
             stored = f"{uuid.uuid4().hex[:12]}.webp"
-            img.save(os.path.join(PRODUCT_IMG_DIR, stored), format="WEBP", quality=84)
+            buf = io.BytesIO()
+            img.save(buf, format="WEBP", quality=84)
+            save_stored_file("product_images", stored, buf.getvalue(), "image/webp")
             return stored
         except Exception:
             file_storage.stream.seek(0)
 
     stored = f"{uuid.uuid4().hex[:12]}{ext}"
-    file_storage.save(os.path.join(PRODUCT_IMG_DIR, stored))
+    raw_bytes = file_storage.read()
+    ctype = file_storage.mimetype or mimetypes.guess_type(stored)[0] or "application/octet-stream"
+    save_stored_file("product_images", stored, raw_bytes, ctype)
     return stored
 
 
@@ -149,6 +169,21 @@ def _enrich_pc_dict(row):
     if gallery and not d.get("image_filename"):
         d["image_filename"] = gallery[0]
     return d
+
+
+@app.route("/static/product_images/<path:filename>")
+def serve_product_image(filename):
+    safe_file = os.path.basename(filename)
+    if not safe_file or safe_file != filename:
+        return "Nav atrasts", 404
+    disk_path = os.path.join(PRODUCT_IMG_DIR, safe_file)
+    if os.path.isfile(disk_path):
+        return send_from_directory(PRODUCT_IMG_DIR, safe_file)
+    stored = get_stored_file("product_images", safe_file)
+    if stored:
+        data, ctype = stored
+        return send_file(io.BytesIO(data), mimetype=ctype, max_age=86400)
+    return "Nav atrasts", 404
 
 
 # -------------------- PUBLISKĀS UN SLEPENĀS LAPAS --------------------
@@ -414,10 +449,18 @@ def create_vault_request():
             return jsonify({"error": f"Neatbalstīts faila formāts ({ext}). Atļauti: .rar, .zip, .7z, .pdf, .docx, .txt"}), 400
 
         stored_filename = f"{uuid.uuid4().hex[:12]}_{safe_name}"
-        full_path = os.path.join(UPLOAD_DIR, stored_filename)
-        uploaded.save(full_path)
-
-        meta = inspect_uploaded_archive(full_path, safe_name)
+        file_bytes = uploaded.read()
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tf:
+                tf.write(file_bytes)
+                tmp_path = tf.name
+            meta = inspect_uploaded_archive(tmp_path, safe_name)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        ctype = uploaded.mimetype or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+        save_stored_file("uploads", stored_filename, file_bytes, ctype)
         original_filename = safe_name
         file_size = meta["file_size"]
         file_sha256 = meta["file_sha256"]
@@ -461,7 +504,13 @@ def download_vault_reply(req_id):
         return "<h2>Atbildes fails vēl nav pievienots.</h2>", 404
     if not is_admin and row["user_id"] != uid:
         return "<h2>Nav piekļuves tiesību.</h2>", 403
-    return send_from_directory(UPLOAD_DIR, row["reply_stored_filename"], as_attachment=True, download_name=row["reply_original_filename"])
+    stored = get_stored_file("uploads", row["reply_stored_filename"])
+    if stored:
+        data, ctype = stored
+        return send_file(io.BytesIO(data), mimetype=ctype, as_attachment=True, download_name=row["reply_original_filename"] or row["reply_stored_filename"])
+    if os.path.isfile(os.path.join(UPLOAD_DIR, row["reply_stored_filename"])):
+        return send_from_directory(UPLOAD_DIR, row["reply_stored_filename"], as_attachment=True, download_name=row["reply_original_filename"])
+    return "<h2>Atbildes fails netika atrasts.</h2>", 404
 
 
 # -------------------- VEIKALS, GROZS, KONFIGURATORS, REMONTS, AI --------------------
@@ -894,8 +943,8 @@ def admin_update_trade_in(tid):
 def admin_update_vault_request(req_id):
     conn = get_db()
     existing = conn.execute("SELECT * FROM vault_requests WHERE id = ?", (req_id,)).fetchone()
+    conn.close()
     if not existing:
-        conn.close()
         return jsonify({"error": "Pieprasījums nav atrasts"}), 404
 
     if request.content_type and "multipart/form-data" in request.content_type:
@@ -907,7 +956,8 @@ def admin_update_vault_request(req_id):
         if rep_file and rep_file.filename:
             safe = secure_filename(rep_file.filename)
             stored = f"reply_{uuid.uuid4().hex[:10]}_{safe}"
-            rep_file.save(os.path.join(UPLOAD_DIR, stored))
+            ctype = rep_file.mimetype or mimetypes.guess_type(safe)[0] or "application/octet-stream"
+            save_stored_file("uploads", stored, rep_file.read(), ctype)
             reply_orig = safe
             reply_stored = stored
     else:
@@ -917,6 +967,7 @@ def admin_update_vault_request(req_id):
         reply_orig = existing["reply_original_filename"]
         reply_stored = existing["reply_stored_filename"]
 
+    conn = get_db()
     conn.execute(
         "UPDATE vault_requests SET status = ?, admin_reply = ?, reply_original_filename = ?, reply_stored_filename = ? WHERE id = ?",
         (status, admin_reply, reply_orig, reply_stored, req_id)
@@ -931,18 +982,20 @@ def admin_update_vault_request(req_id):
 def admin_purge_vault_files(req_id):
     conn = get_db()
     row = conn.execute("SELECT stored_filename, reply_stored_filename FROM vault_requests WHERE id = ?", (req_id,)).fetchone()
+    files_to_delete = []
     if row:
-        for fn in (row["stored_filename"], row["reply_stored_filename"]):
-            if fn:
-                p = os.path.join(UPLOAD_DIR, fn)
-                if os.path.exists(p):
-                    os.remove(p)
+        files_to_delete = [fn for fn in (row["stored_filename"], row["reply_stored_filename"]) if fn]
         conn.execute(
             "UPDATE vault_requests SET stored_filename = '', reply_stored_filename = '', archive_info = 'Faili droši dzēsti no servera' WHERE id = ?",
             (req_id,)
         )
         conn.commit()
     conn.close()
+    for fn in files_to_delete:
+        delete_stored_file("uploads", fn)
+        p = os.path.join(UPLOAD_DIR, fn)
+        if os.path.exists(p):
+            os.remove(p)
     return jsonify({"ok": True})
 
 
@@ -954,7 +1007,13 @@ def admin_download_upload(req_id):
     conn.close()
     if not row or not row["stored_filename"]:
         return "<h2>Fails netika atrasts.</h2>", 404
-    return send_from_directory(UPLOAD_DIR, row["stored_filename"], as_attachment=True, download_name=row["original_filename"])
+    stored = get_stored_file("uploads", row["stored_filename"])
+    if stored:
+        data, ctype = stored
+        return send_file(io.BytesIO(data), mimetype=ctype, as_attachment=True, download_name=row["original_filename"] or row["stored_filename"])
+    if os.path.isfile(os.path.join(UPLOAD_DIR, row["stored_filename"])):
+        return send_from_directory(UPLOAD_DIR, row["stored_filename"], as_attachment=True, download_name=row["original_filename"])
+    return "<h2>Fails netika atrasts.</h2>", 404
 
 
 @app.route("/api/pcs", methods=["POST"])
@@ -1189,30 +1248,26 @@ def _bunkurs_client_ip():
     return (fwd.split(",")[0].strip() if fwd else request.remote_addr) or "unknown"
 
 def _bunkurs_is_admin():
+    if session.get("admin_unlocked"):
+        return True
     fn = globals().get("is_admin")
     if callable(fn):
         try:
             return bool(fn())
         except Exception:
             pass
-    return any(bool(session.get(k)) for k in ("admin", "is_admin", "logged_in", "admin_logged_in", "authenticated"))
+    return any(bool(session.get(k)) for k in ("admin_unlocked", "admin", "is_admin", "logged_in", "admin_logged_in", "authenticated"))
 
 def _bunkurs_db_conn():
-    fn = globals().get("get_db")
-    if callable(fn):
-        return fn()
-    db_mod = globals().get("database")
-    if db_mod and hasattr(db_mod, "get_db") and callable(db_mod.get_db):
-        return db_mod.get_db()
-    db_file = (
-        globals().get("DB_PATH")
-        or globals().get("DB_NAME")
-        or globals().get("DATABASE")
-        or ("datoru_bunkurs.db" if os.path.exists("datoru_bunkurs.db") else "bunkurs.db")
-    )
-    conn = sqlite3.connect(db_file)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return get_db()
+
+
+def _bunkurs_list_tables(conn):
+    if is_postgres():
+        rows = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename").fetchall()
+    else:
+        rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+    return [r[0] for r in rows]
 
 @app.before_request
 def _bunkurs_login_rate_guard():
@@ -1243,15 +1298,18 @@ def _bunkurs_admin_export():
         return jsonify({"error": "Nav admin piekļuves"}), 401
     conn = _bunkurs_db_conn()
     try:
-        tables = [
-            r[0] for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            ).fetchall()
-        ]
-        dump = {"exported_at": _bunkurs_time.strftime("%Y-%m-%d %H:%M:%S"), "tables": {}}
+        tables = _bunkurs_list_tables(conn)
+        dump = {"exported_at": _bunkurs_time.strftime("%Y-%m-%d %H:%M:%S"), "tables": {}, "skipped_tables": []}
         for t in tables:
+            if t == "stored_files":
+                dump["skipped_tables"].append(t)
+                continue
             rows = conn.execute(f'SELECT * FROM "{t}"').fetchall()
-            dump["tables"][t] = [dict(r) for r in rows]
+            clean_rows = []
+            for r in rows:
+                d = {k: (base64.b64encode(bytes(v)).decode("ascii") if isinstance(v, (bytes, bytearray, memoryview)) else v) for k, v in dict(r).items()}
+                clean_rows.append(d)
+            dump["tables"][t] = clean_rows
         payload = json.dumps(dump, ensure_ascii=False, indent=2)
         return _BunkursResponse(
             payload,
@@ -1272,16 +1330,11 @@ def _bunkurs_admin_import():
     conn = _bunkurs_db_conn()
     restored = {}
     try:
-        valid_tables = {
-            r[0] for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            ).fetchall()
-        }
+        valid_tables = set(_bunkurs_list_tables(conn))
         for table, rows in tables_data.items():
-            if table not in valid_tables or not isinstance(rows, list):
+            if table == "stored_files" or table not in valid_tables or not isinstance(rows, list):
                 continue
-            cols_info = conn.execute(f'PRAGMA table_info("{table}")').fetchall()
-            valid_cols = [c[1] for c in cols_info]
+            valid_cols = get_table_columns(conn, table)
             count = 0
             for row in rows:
                 if not isinstance(row, dict):
@@ -1289,11 +1342,10 @@ def _bunkurs_admin_import():
                 use_cols = [c for c in valid_cols if c in row]
                 if not use_cols:
                     continue
-                col_sql = ", ".join(f'"{c}"' for c in use_cols)
-                ph_sql = ", ".join("?" for _ in use_cols)
-                vals = [row[c] for c in use_cols]
-                conn.execute(f'INSERT OR REPLACE INTO "{table}" ({col_sql}) VALUES ({ph_sql})', vals)
+                upsert_row(conn, table, use_cols, [row[c] for c in use_cols])
                 count += 1
+            if count:
+                sync_pg_sequence(conn, table)
             restored[table] = count
         conn.commit()
         return jsonify({"ok": True, "restored": restored})
@@ -1310,13 +1362,11 @@ def _bunkurs_lookup_tracking(code_raw):
     num_match = re.sub(r"^(?:DB|ORD|REP)-?", "", code, flags=re.IGNORECASE)
     conn = _bunkurs_db_conn()
     try:
-        existing = {
-            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
-        for tbl, kind_label in [("orders", "Pasūtījums"), ("repairs", "Remonta pieteikums"), ("tradeins", "Trade-In pieteikums")]:
+        existing = set(_bunkurs_list_tables(conn))
+        for tbl, kind_label in [("orders", "Pasūtījums"), ("repairs", "Remonta pieteikums"), ("trade_ins", "Trade-In pieteikums")]:
             if tbl not in existing:
                 continue
-            cols = [c[1] for c in conn.execute(f'PRAGMA table_info("{tbl}")').fetchall()]
+            cols = get_table_columns(conn, tbl)
             code_cols = [c for c in ("track_code", "tracking_code", "order_code", "code") if c in cols]
             row = None
             for cc in code_cols:

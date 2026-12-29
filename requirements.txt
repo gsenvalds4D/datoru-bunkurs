@@ -3,3 +3,4 @@ flask
 gunicorn
 pillow
 openpyxl>=3.1.5
+psycopg[binary]>=3.2

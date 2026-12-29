@@ -1,6 +1,7 @@
 # Autors: Guntis Šenvalds
 import json
 import os
+import re
 import secrets
 import sqlite3
 from datetime import datetime
@@ -10,12 +11,147 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", "").strip()
 DB_PATH = os.environ.get("DB_PATH", "").strip() or os.path.join(DATA_DIR or BASE_DIR, "bunkurs.db")
 
+_SERIAL_TABLES = {
+    "users", "pcs", "orders", "trade_ins", "repairs",
+    "vault_requests", "reviews", "vault_notes", "ai_logs",
+}
+
+
+def get_database_url() -> str:
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def is_postgres() -> bool:
+    return bool(get_database_url())
+
 
 def _should_seed_demo_data() -> bool:
     return os.environ.get("SEED_DEMO_DATA", "0").strip().lower() in ("1", "true", "yes")
 
 
+class _HybridRow(dict):
+    def __init__(self, names, values):
+        super().__init__(zip(names, values))
+        self._values = tuple(values)
+
+    def __getitem__(self, key):
+        if isinstance(key, (int, slice)):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+def _pg_row_factory(cursor):
+    cols = [d.name for d in cursor.description] if cursor.description else []
+    return lambda values: _HybridRow(cols, values)
+
+
+def _translate_sql_for_pg(sql: str, has_params: bool) -> str:
+    out, i, n = [], 0, len(sql)
+    in_s = in_d = False
+    while i < n:
+        ch = sql[i]
+        if in_s:
+            if ch == "'":
+                if i + 1 < n and sql[i + 1] == "'":
+                    out.append("''"); i += 2; continue
+                in_s = False
+            elif ch == "%" and has_params:
+                out.append("%%"); i += 1; continue
+            out.append(ch)
+        elif in_d:
+            if ch == '"':
+                if i + 1 < n and sql[i + 1] == '"':
+                    out.append('""'); i += 2; continue
+                in_d = False
+            out.append(ch)
+        else:
+            if ch == "'":
+                in_s = True; out.append(ch)
+            elif ch == '"':
+                in_d = True; out.append(ch)
+            elif ch == "?":
+                out.append("%s")
+            elif ch == "%" and has_params:
+                out.append("%%")
+            else:
+                out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _ddl(sql: str) -> str:
+    if not is_postgres():
+        return sql
+    sql = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", sql, flags=re.I)
+    sql = re.sub(r"\bREAL\b", "DOUBLE PRECISION", sql)
+    sql = re.sub(r"\bBLOB\b", "BYTEA", sql)
+    return sql
+
+
+class _PgCursor:
+    def __init__(self, raw_cur):
+        self._cur = raw_cur
+        self.lastrowid = None
+
+    def execute(self, sql, params=None):
+        sql_s = sql.strip()
+        wants_id = False
+        if (
+            re.match(r"^INSERT\s+INTO\s+", sql_s, re.I)
+            and not re.search(r"\bRETURNING\b", sql_s, re.I)
+            and not re.search(r"\bON\s+CONFLICT\b", sql_s, re.I)
+        ):
+            m = re.match(r'^INSERT\s+INTO\s+"?([a-zA-Z_][a-zA-Z0-9_]*)"?', sql_s, re.I)
+            if m and m.group(1).lower() in _SERIAL_TABLES:
+                sql_s = sql_s.rstrip().rstrip(";") + " RETURNING id"
+                wants_id = True
+        pg_sql = _translate_sql_for_pg(sql_s, params is not None)
+        self._cur.execute(pg_sql) if params is None else self._cur.execute(pg_sql, params)
+        if wants_id:
+            row = self._cur.fetchone()
+            self.lastrowid = row[0] if row is not None else None
+        else:
+            self.lastrowid = None
+        return self
+
+    def executemany(self, sql, seq):
+        self._cur.executemany(_translate_sql_for_pg(sql, True), seq)
+        self.lastrowid = None
+        return self
+
+    def fetchone(self): return self._cur.fetchone()
+    def fetchall(self): return self._cur.fetchall()
+    def fetchmany(self, size=None): return self._cur.fetchmany(size) if size is not None else self._cur.fetchmany()
+    @property
+    def rowcount(self): return self._cur.rowcount
+    @property
+    def description(self): return self._cur.description
+    def close(self): return self._cur.close()
+
+
+class _PgConnection:
+    def __init__(self, raw_conn): self._conn = raw_conn
+    def cursor(self): return _PgCursor(self._conn.cursor())
+    def execute(self, sql, params=None): return self.cursor().execute(sql, params)
+    def executemany(self, sql, seq): return self.cursor().executemany(sql, seq)
+    def commit(self): return self._conn.commit()
+    def rollback(self): return self._conn.rollback()
+    def close(self): return self._conn.close()
+    def __enter__(self): return self
+    def __exit__(self, et, ev, tb):
+        self.commit() if et is None else self.rollback()
+        self.close()
+        return False
+
+
 def get_db():
+    url = get_database_url()
+    if url:
+        import psycopg
+        return _PgConnection(psycopg.connect(url, row_factory=_pg_row_factory))
     os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -23,9 +159,100 @@ def get_db():
 
 
 def _ensure_column(cur, table: str, column: str, definition: str):
-    cols = [r[1] for r in cur.execute(f"PRAGMA table_info({table})").fetchall()]
-    if column not in cols:
-        cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    if is_postgres():
+        exists = cur.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=? AND column_name=?",
+            (table, column),
+        ).fetchone()
+        if not exists:
+            cur.execute(f'ALTER TABLE "{table}" ADD COLUMN IF NOT EXISTS "{column}" {_ddl(definition)}')
+    else:
+        cols = [r[1] for r in cur.execute(f'PRAGMA table_info("{table}")').fetchall()]
+        if column not in cols:
+            cur.execute(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {definition}')
+
+
+def get_table_columns(conn, table: str) -> list:
+    if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", table):
+        raise ValueError(f"Nederīgs tabulas nosaukums: {table}")
+    if is_postgres():
+        rows = conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=? ORDER BY ordinal_position",
+            (table,),
+        ).fetchall()
+        return [r[0] for r in rows]
+    return [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")').fetchall()]
+
+
+def upsert_row(conn, table: str, cols: list, vals: list, pk_col: str = "id"):
+    if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", table):
+        raise ValueError(f"Nederīgs tabulas nosaukums: {table}")
+    col_sql = ", ".join(f'"{c}"' for c in cols)
+    ph_sql = ", ".join(["?"] * len(cols))
+    if is_postgres():
+        upd = [c for c in cols if c != pk_col]
+        if pk_col in cols and upd:
+            set_sql = ", ".join(f'"{c}" = EXCLUDED."{c}"' for c in upd)
+            sql = f'INSERT INTO "{table}" ({col_sql}) VALUES ({ph_sql}) ON CONFLICT ("{pk_col}") DO UPDATE SET {set_sql}'
+        elif pk_col in cols:
+            sql = f'INSERT INTO "{table}" ({col_sql}) VALUES ({ph_sql}) ON CONFLICT ("{pk_col}") DO NOTHING'
+        else:
+            sql = f'INSERT INTO "{table}" ({col_sql}) VALUES ({ph_sql})'
+    else:
+        sql = f'INSERT OR REPLACE INTO "{table}" ({col_sql}) VALUES ({ph_sql})'
+    conn.execute(sql, vals)
+
+
+def sync_pg_sequence(conn, table: str, pk_col: str = "id"):
+    if not is_postgres() or table not in _SERIAL_TABLES:
+        return
+    conn.execute(
+        f'SELECT setval(pg_get_serial_sequence(?, ?), COALESCE((SELECT MAX("{pk_col}") FROM "{table}"), 1), (SELECT COUNT(*) > 0 FROM "{table}"))',
+        (table, pk_col),
+    )
+
+
+def save_stored_file(bucket: str, stored_name: str, data: bytes, content_type: str = "application/octet-stream"):
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn = get_db()
+    try:
+        if is_postgres():
+            conn.execute(
+                """INSERT INTO stored_files (bucket, stored_name, content_type, data, created_at)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT (bucket, stored_name)
+                   DO UPDATE SET content_type=EXCLUDED.content_type, data=EXCLUDED.data, created_at=EXCLUDED.created_at""",
+                (bucket, stored_name, content_type, bytes(data), now),
+            )
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO stored_files (bucket, stored_name, content_type, data, created_at) VALUES (?, ?, ?, ?, ?)",
+                (bucket, stored_name, content_type, bytes(data), now),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_stored_file(bucket: str, stored_name: str):
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT data, content_type FROM stored_files WHERE bucket=? AND stored_name=?",
+            (bucket, stored_name),
+        ).fetchone()
+        return (bytes(row["data"]), row["content_type"] or "application/octet-stream") if row else None
+    finally:
+        conn.close()
+
+
+def delete_stored_file(bucket: str, stored_name: str):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM stored_files WHERE bucket=? AND stored_name=?", (bucket, stored_name))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _backfill_default_product_images(conn):
@@ -88,7 +315,7 @@ def init_db():
     conn = get_db()
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -98,9 +325,9 @@ def init_db():
             role TEXT NOT NULL DEFAULT 'customer',
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS pcs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -117,9 +344,9 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'available',
             warranty TEXT NOT NULL DEFAULT '12 mēnešu garantija'
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -136,9 +363,9 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'Jauns',
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS trade_ins (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -153,9 +380,9 @@ def init_db():
             admin_offer TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS repairs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -171,9 +398,9 @@ def init_db():
             preferred_time TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS vault_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ticket_code TEXT UNIQUE NOT NULL,
@@ -193,9 +420,9 @@ def init_db():
             admin_reply TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS reviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             author TEXT NOT NULL,
@@ -204,9 +431,9 @@ def init_db():
             comment TEXT NOT NULL,
             created_at TEXT NOT NULL
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS vault_notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -215,9 +442,9 @@ def init_db():
             solution TEXT NOT NULL,
             command TEXT
         )
-    """)
+    """))
 
-    cur.execute("""
+    cur.execute(_ddl("""
         CREATE TABLE IF NOT EXISTS ai_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_message TEXT NOT NULL,
@@ -225,7 +452,18 @@ def init_db():
             ai_reply TEXT NOT NULL,
             created_at TEXT NOT NULL
         )
-    """)
+    """))
+
+    cur.execute(_ddl("""
+        CREATE TABLE IF NOT EXISTS stored_files (
+            bucket TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+            data BLOB NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (bucket, stored_name)
+        )
+    """))
 
     _ensure_column(cur, "pcs", "item_type", "TEXT NOT NULL DEFAULT 'Dators'")
     _ensure_column(cur, "pcs", "is_new", "INTEGER NOT NULL DEFAULT 0")
@@ -265,10 +503,16 @@ def init_db():
             (generate_password_hash(env_admin_pass),),
         )
 
+    env_demo_pass = os.environ.get("DEMO_USER_PASSWORD", "").strip()
     if cur.execute("SELECT COUNT(*) FROM users WHERE email = ?", ("janis@piemers.lv",)).fetchone()[0] == 0:
         cur.execute(
             "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash("parole123"), "customer", now),
+            ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash(env_demo_pass or "parole123"), "customer", now),
+        )
+    elif env_demo_pass:
+        cur.execute(
+            "UPDATE users SET password_hash = ? WHERE email = ?",
+            (generate_password_hash(env_demo_pass), "janis@piemers.lv"),
         )
 
     if seed_demo and cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
