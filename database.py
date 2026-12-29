@@ -503,18 +503,6 @@ def init_db():
             (generate_password_hash(env_admin_pass),),
         )
 
-    env_demo_pass = os.environ.get("DEMO_USER_PASSWORD", "").strip()
-    if cur.execute("SELECT COUNT(*) FROM users WHERE email = ?", ("janis@piemers.lv",)).fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash(env_demo_pass or "parole123"), "customer", now),
-        )
-    elif env_demo_pass:
-        cur.execute(
-            "UPDATE users SET password_hash = ? WHERE email = ?",
-            (generate_password_hash(env_demo_pass), "janis@piemers.lv"),
-        )
-
     if seed_demo and cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
         cur.executemany(
             "INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, gallery_json, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, '', '[]', ?, ?, ?, 'available', ?)",
