@@ -7,10 +7,16 @@ from datetime import datetime
 from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "bunkurs.db")
+DATA_DIR = os.environ.get("DATA_DIR", "").strip()
+DB_PATH = os.environ.get("DB_PATH", "").strip() or os.path.join(DATA_DIR or BASE_DIR, "bunkurs.db")
+
+
+def _should_seed_demo_data() -> bool:
+    return os.environ.get("SEED_DEMO_DATA", "0").strip().lower() in ("1", "true", "yes")
 
 
 def get_db():
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
@@ -244,15 +250,14 @@ def init_db():
     _ensure_column(cur, "vault_requests", "ownership_confirmed", "INTEGER NOT NULL DEFAULT 1")
 
     env_admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
-    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    seed_demo = _should_seed_demo_data()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    if cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0] == 0:
         initial_admin_pass = env_admin_pass or (secrets.token_urlsafe(24) if os.environ.get("RENDER") else "2026")
-        cur.executemany(
+        cur.execute(
             "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                ("Galvenais Administrators", "admin@datorubunkurs.lv", "20002026", generate_password_hash(initial_admin_pass), "admin", now),
-                ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash("parole123"), "customer", now)
-            ]
+            ("Galvenais Administrators", "admin@datorubunkurs.lv", "20002026", generate_password_hash(initial_admin_pass), "admin", now),
         )
     elif env_admin_pass:
         cur.execute(
@@ -260,7 +265,13 @@ def init_db():
             (generate_password_hash(env_admin_pass),),
         )
 
-    if cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
+    if cur.execute("SELECT COUNT(*) FROM users WHERE email = ?", ("janis@piemers.lv",)).fetchone()[0] == 0:
+        cur.execute(
+            "INSERT INTO users (name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            ("Jānis Bērziņš", "janis@piemers.lv", "26123456", generate_password_hash("parole123"), "customer", now),
+        )
+
+    if seed_demo and cur.execute("SELECT COUNT(*) FROM pcs").fetchone()[0] == 0:
         cur.executemany(
             "INSERT INTO pcs (name, category, item_type, is_new, grade, stock_qty, image_filename, gallery_json, specs, condition, price, status, warranty) VALUES (?, ?, ?, ?, ?, ?, '', '[]', ?, ?, ?, 'available', ?)",
             [
@@ -275,7 +286,7 @@ def init_db():
             ]
         )
 
-    if cur.execute("SELECT COUNT(*) FROM repairs").fetchone()[0] == 0:
+    if seed_demo and cur.execute("SELECT COUNT(*) FROM repairs").fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         cur.executemany(
             "INSERT INTO repairs (user_id, code, customer_name, contact, device, service_type, problem, status, price, tech_note, preferred_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
