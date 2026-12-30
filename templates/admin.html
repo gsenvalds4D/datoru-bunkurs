@@ -177,15 +177,6 @@
                 </div>
             </div>
 
-            <div class="card">
-                <h3>Drošība: nomainīt administratora paroli</h3>
-                <p class="muted small" style="margin:-0.25rem 0 0.75rem;">Tiešsaistes serverī (Render) parole tiek pārvaldīta caur vides mainīgo <code>ADMIN_PASSWORD</code> sadaļā <strong>Render &rarr; Environment</strong>.</p>
-                <form id="adm-pass-form" class="inline-form" style="flex-wrap:wrap;">
-                    <input type="password" id="adm-new-pass" minlength="10" placeholder="Jaunā admin parole (min. 10 simboli)..." style="flex:1; min-width:220px; margin-bottom:0;" required>
-                    <button type="submit" class="btn-outline">Saglabāt paroli</button>
-                </form>
-                <p id="adm-pass-msg" class="small" style="margin:0.55rem 0 0;"></p>
-            </div>
 
             <!-- 3. KO KLIENTI IR PASŪTĪJUŠI -->
             <div class="card">
@@ -343,31 +334,6 @@
             }
         });
 
-        $("#adm-pass-form").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const msgEl = $("#adm-pass-msg");
-            const res = await fetch("/api/admin/change-password", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ new_password: $("#adm-new-pass").value })
-            });
-            const data = await res.json();
-            if (data.ok) {
-                $("#adm-new-pass").value = "";
-                if (msgEl) {
-                    msgEl.style.color = "var(--success, #34d399)";
-                    msgEl.textContent = "Administratora parole veiksmīgi nomainīta!";
-                }
-                toast("Administratora parole veiksmīgi nomainīta!");
-            } else {
-                const errText = data.error || "Kļūda mainot paroli";
-                if (msgEl) {
-                    msgEl.style.color = "#f87171";
-                    msgEl.textContent = errText;
-                }
-                toast(errText, "error");
-            }
-        });
 
         const pcImgsInput = $("#adm-pc-imgs");
         const pcImgsLabel = $("#adm-pc-imgs-label");
